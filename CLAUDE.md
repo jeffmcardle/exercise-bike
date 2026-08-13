@@ -273,11 +273,19 @@ to show the app rather than the always-on display.
 
 ### UI layer (v0.2)
 
-Material 3 + dynamic colour, wrapped by a single `AppTheme`. Locked to
-`sensorLandscape`; **both** layouts exist and branch on `BoxWithConstraints`
-(`maxWidth > maxHeight`), so `fullSensor` re-enables portrait with no code change.
-Landscape is ~952x427dp — only ~340dp of content height, which is why Disconnect sits in
-the app bar and the settings sheet is two columns.
+Material 3 + dynamic colour, wrapped by a single `AppTheme`. **Both** layouts exist and
+branch on `BoxWithConstraints` (`maxWidth > maxHeight`) rather than on resource
+qualifiers, so rotation needs no code change and there is no `layout-land` to keep in
+sync. Landscape is ~952x427dp — only ~340dp of content height, which is why Disconnect
+sits in the app bar and the settings sheet is two columns.
+
+Orientation is `fullUser` (all four, honouring the system auto-rotate lock; `fullSensor`
+ignores that lock). **It is paired with `android:configChanges` and must stay that way.**
+Without it, every rotation destroys and recreates the activity: `onCreate` builds a fresh
+`OmniBle`, the GATT connection drops and the `RideTrace` empties — mid-ride. This was
+invisible while the app was pinned to `sensorLandscape`, because a 180° landscape flip is
+not a configuration change. `uiMode` is deliberately left out of `configChanges`; handling
+it would break the dark/light theme switch.
 
 - `RidePhase` folds the three BLE signals into one state. `AnimatedContent` keys on
   phase *kind*, not the phase value — keying on the value re-runs the enter transition

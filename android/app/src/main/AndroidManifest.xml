@@ -32,14 +32,24 @@
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.OmniBike">
-        <!-- sensorLandscape, not landscape: the phone sits in a bar mount and the
-             charge cable can come in from either side. Both layouts are
-             implemented, so switching this to "fullSensor" re-enables portrait
-             with no code change. -->
+        <!-- fullUser: all four orientations, but honouring the system auto-rotate
+             lock, so the screen holds still if you have rotation locked while
+             riding. Use "fullSensor" instead to follow the phone regardless of
+             that setting. Both layouts are implemented and RideScreen branches on
+             BoxWithConstraints, so neither value needs a code change.
+
+             configChanges is what makes this safe. Without it every rotation
+             destroys and recreates the activity, which means a new OmniBle, a
+             dropped GATT connection and an emptied RideTrace mid-ride. The app
+             has no orientation-qualified resources — the layout branch is a
+             composable reading its own constraints — so there is nothing that
+             needs reloading on rotation. uiMode is deliberately absent: handling
+             that ourselves would break the dark/light theme switch. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="fullUser"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
