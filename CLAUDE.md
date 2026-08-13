@@ -24,6 +24,11 @@ The bike used for all verification: `NAUTILUS B618` at `80:4B:50:BD:E5:6D`.
 | `com.nautilus.omni_*.apk` | Original APK. |
 | `android/` | The Android app (Kotlin + Compose). `OmniProtocol.kt` is a port of the Python; keep the two in step. |
 | `android/…/OmniBle.kt` | GATT transport. Subscribes to **both** ACK and EVENT — the original app subscribed only to ACK, which is why it never saw live data. |
+| `android/…/ui/theme/` | `AppTheme` wrapper + Color/Type/Spacing tokens. Screens use `AppTheme.spacing.md` / `AppTheme.metrics.speed`, never a raw dp or Color. |
+| `android/…/ui/RideScreen.kt` | The live UI. `RidePhase` state model, landscape + portrait layouts, animated readouts. |
+| `android/…/ui/SettingsSheet.kt` | `ModalBottomSheet`: dynamic-colour toggle, ride goal, resistance ceiling. |
+| `android/…/ui/RideChart.kt` | Live speed/power line chart (Vico). |
+| `android/…/ui/RideTrace.kt` | The rolling window it plots. Immutable, copy-on-append. |
 | `omni-bike-v*.apk` | Built debug APK for sideloading. |
 
 ## Commands
@@ -41,15 +46,35 @@ python3 nautilus_omni.py explore     # probe undocumented characteristics
 
 Add `--address 80:4B:50:BD:E5:6D` to skip scanning, `--debug` to hexdump every packet.
 
-Android app. The toolchain is local-only — **the system JVMs are JREs with no `javac`**,
-so the build pins a downloaded JDK via `org.gradle.java.home` in `android/gradle.properties`.
-Gradle and the JDK live under `~/.local/`; the SDK is at `~/Android/Sdk` (platform
-android-36).
+Android app. Gradle 9.7.0 / AGP 9.3.1 / Kotlin 2.4.10, compiling against android-37.0.
+**Use the wrapper** — `~/.local/gradle/gradle-8.13` is stale and its Gradle 8 cannot
+apply AGP 9.
 
 ```bash
-cd android && ~/.local/gradle/gradle-8.13/bin/gradle :app:assembleDebug
+cd android && ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk   # or sideload the APK
 ```
+
+The toolchain is local-only and **the system JVMs are JREs with no `javac`**, so a JDK
+has to come from somewhere else. That is now `gradle/gradle-daemon-jvm.properties`
+(`toolchainVendor=JETBRAINS`, `toolchainVersion=25`, written by Android Studio's
+`updateDaemonJvm`), which the foojay resolver in `settings.gradle.kts` auto-downloaded to
+`~/.gradle/jdks/jetbrains_s_r_o_-25-amd64-linux.2`. **Daemon JVM criteria outrank
+`org.gradle.java.home`**, so do not re-add that property to `gradle.properties` — setting
+both just makes the effective JDK unguessable. The SDK is at `~/Android/Sdk`.
+
+Two traps this replaced, worth remembering if the versions ever get rolled back:
+
+- Kotlin ≤ 2.1.x dies on JBR 25 with a bare `IllegalArgumentException: 25.0.4` from
+  `intellij.util.lang.JavaVersion.parse` — the message is just the version string, with
+  no hint that the JVM is the problem. Kotlin 2.4.10 parses it fine.
+- AGP 9 has **built-in Kotlin**: applying `org.jetbrains.kotlin.android` is now a hard
+  error. Only `com.android.application` and `org.jetbrains.kotlin.plugin.compose` are
+  applied, `android.kotlinOptions` is gone (use a top-level `kotlin { compilerOptions }`),
+  and the Compose plugin version must match AGP's bundled Kotlin — 2.4.10 for AGP 9.3.1.
+
+`compileSdk` is 37 because compose-bom 2026.08.00 requires it; `targetSdk` stays 36
+deliberately, so lint's `OldTargetApi` warning is expected rather than a regression.
 
 Re-decompiling (jadx installed at `~/.local/jadx/bin/jadx`):
 ```bash
@@ -60,10 +85,18 @@ Exits non-zero with 2 errors in unrelated third-party code; output is complete.
 ## Environment quirks
 
 - `find` is `bfs` — it rejects `-newermt "-10 minutes"` and wants ISO 8601 timestamps.
-- The Gradle launcher runs on system Java 25 and prints "restricted method" WARNINGs no
-  matter which JDK the build is pinned to — harmless noise; filter with
-  `grep -v "^WARNING"`.
+- The "restricted method" WARNING spam from the Gradle launcher is **gone** as of Gradle
+  9.7.0 (`./gradlew --version` now emits zero). `grep -v "^WARNING"` is harmless to keep
+  in a pipeline but is no longer needed.
 - `bleak` exposes no `__version__`; use `importlib.metadata.version("bleak")`.
+- **The Bash tool's cwd resets between calls.** Every Gradle command needs its own
+  `cd android &&` — the repo root has no `settings.gradle.kts` and fails with
+  "does not contain a Gradle build".
+- **zsh `nomatch` aborts the entire command when any glob fails to match.**
+  `ls -d ~/a /b/*` with `/b/*` unmatched runs *nothing* and prints only the glob error,
+  which reads as "`~/a` doesn't exist". Split the paths across calls before concluding
+  anything is missing.
+- Host `sleep` is blocked; use `adb shell 'sleep N'` to wait on the device.
 
 ## Architecture: the protocol
 
@@ -238,9 +271,96 @@ to show the app rather than the always-on display.
 - The test device runs Android 17 (SDK 37) while the app targets 36 — installs and runs
   fine; no need to chase the newer platform.
 
-Not built yet: history sync and storage, any charting, and a foreground service (so the
-app currently holds the connection only while in the foreground — it uses
+### UI layer (v0.2)
+
+Material 3 + dynamic colour, wrapped by a single `AppTheme`. Locked to
+`sensorLandscape`; **both** layouts exist and branch on `BoxWithConstraints`
+(`maxWidth > maxHeight`), so `fullSensor` re-enables portrait with no code change.
+Landscape is ~952x427dp — only ~340dp of content height, which is why Disconnect sits in
+the app bar and the settings sheet is two columns.
+
+- `RidePhase` folds the three BLE signals into one state. `AnimatedContent` keys on
+  phase *kind*, not the phase value — keying on the value re-runs the enter transition
+  on every live frame.
+- Numeric readouts must stay monospace with `fontFeatureSettings = "tnum"`. Proportional
+  digits change width mid-animation and the whole readout twitches.
+- `Scaffold` uses `WindowInsets.safeDrawing`, not the systemBars default — in landscape
+  the cutout is on a side edge.
+- Previews pass `dynamicColor = false`; Layoutlib has no wallpaper to derive from.
+- `ui-tooling-preview` is `implementation`, not `debugImplementation` — the previews
+  live in `main/`.
+- Resistance is a **read-only meter, deliberately** (see "No write/control path"). Live
+  kcal is estimated from the work accumulator at ~22% efficiency and labelled with an
+  asterisk; the console has no live calorie field.
+- Screenshot right after `adb install` catches the system "Updating…" dialog — wait for
+  package optimisation first.
+
+Not built yet: history sync and storage, historical charting, and a foreground service
+(so the app currently holds the connection only while in the foreground — it uses
 `FLAG_KEEP_SCREEN_ON` rather than a service).
+
+### Live chart (v0.3)
+
+Speed and power over a rolling five-minute window, drawn with **Vico 3.2.3**
+(`com.patrykandpatrick.vico:compose` + `:compose-m3`). Vico 3 folded the old `:core`
+artifact into `:compose`; everything is under `com.patrykandpatrick.vico.compose.*`.
+
+`RideTrace` is an immutable value rebuilt on every frame rather than a mutable buffer,
+so Compose sees a genuinely new object and `LaunchedEffect(trace)` is all the change
+detection the chart needs. `MainActivity` owns it and clears it on the same three paths
+that call `decoder.reset()`.
+
+**There is no cadence series and there cannot be one.** The live frame carries a distance
+accumulator, a work accumulator and resistance. `avg_cadence` is a stored-record average
+and is intermittently 0 even there.
+
+Two layers on independent y-axes (speed → start, power → end). A shared axis would flatten
+the 0-25 mph trace against a 0-300 W range.
+
+Traps hit while building it:
+
+- **Vico infers its x-step from the GCD of the x deltas** and throws "The x-values are too
+  precise" past four decimal places (`CartesianChart.getDefaultXStep`). Feeding it raw
+  fractional `elapsedSec` — a free-running double off notification arrival times — is
+  exactly the input that blows up. `RideTrace.seconds` is therefore whole seconds, and
+  `RideChart` pins `getXStep = { _, _, _ -> 1.0 }` so axis labels never depend on the
+  console's frame cadence or on dropped frames. Use the three-arg `getXStep` overload; the
+  one-arg one is deprecated.
+- `LineCartesianLayer.rememberLine` is a **top-level extension** on the companion —
+  importing `LineCartesianLayer` alone leaves it unresolved.
+- `VerticalAxis.ItemPlacer.count`'s last parameter is `shiftTopLines: Boolean`, so a
+  trailing lambda binds to *that*, not to the count. Pass `count = { n }` by name.
+- `ProvideVicoTheme` takes no modifier and its content lambda is not a `ColumnScope`, so
+  a `weight` for the chart has to be claimed by a wrapper outside it.
+- `lineSeries` is deprecated in 3.x — use `lineModel`. Partial order maps to layer order:
+  the first `lineModel` feeds the first layer.
+- The chart is gated on `RideTrace.plottable` (≥2 points). Leaving composition on reset is
+  what discards the model producer — otherwise a new ride flashes the previous ride's
+  trace before the first frame lands.
+- Adding a parameter *before* `modifier` trips lint's `ModifierParameter`. `trace` is
+  required rather than defaulted, which keeps `modifier` the first optional parameter.
+- **Every appended point animated up from zero** with the stock interpolator, which reads
+  as the speed collapsing and recovering on each frame. `LineCartesianLayerDrawingModel`
+  `.Entry.transform` resolves the previous value as `(from as? Entry)?.y.orZero`, and a
+  just-arrived sample has a brand-new x, so `from` is null and `orZero` hands it 0.
+  `AppendedPointSnapInterpolator` in `RideChart.kt` draws new x values at their real value
+  and interpolates only the ones that were already on screen — which still smooths the
+  rescale when a new maximum widens the y-axis. It is stateful, so each layer gets its own
+  instance. `animationSpec = null` also kills the artifact, but it throws away the rescale
+  animation with it; the animation fraction drives nothing else (ranges are recomputed per
+  model, not lerped).
+
+### Launcher icon
+
+Adaptive icon only — a cyan gauge (`res/drawable/ic_launcher_foreground.xml`) on Ink,
+with a `<monochrome>` layer so themed icons work. minSdk 26 means no raster fallbacks are
+needed. Verified rendering on the Pixel via the App info screen.
+
+**Lint's `ObsoleteSdkInt` on `mipmap-anydpi-v26` is a trap.** It says to drop the `-v26`
+because minSdk is already 26; doing so makes the resource merger *silently* skip both
+files — they never appear in `merged_res` — and the build fails with
+`resource mipmap/ic_launcher not found` pointing at the manifest, which reads like a typo
+rather than a folder-naming problem. Keep the qualifier and expect the warning.
 
 ## No write/control path exists
 

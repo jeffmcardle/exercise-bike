@@ -27,13 +27,19 @@
 
     <application
         android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.OmniBike">
+        <!-- sensorLandscape, not landscape: the phone sits in a bar mount and the
+             charge cable can come in from either side. Both layouts are
+             implemented, so switching this to "fullSensor" re-enables portrait
+             with no code change. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:screenOrientation="portrait"
+            android:screenOrientation="sensorLandscape"
             android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
