@@ -1,0 +1,12 @@
+# Copy to gradle.properties and point org.gradle.java.home at a local JDK 21.
+# The system JVMs on this project's dev machine are JREs with no javac, so the
+# build pins a downloaded JDK explicitly rather than relying on JAVA_HOME.
+# See CLAUDE.md for the full toolchain setup.
+
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+org.gradle.java.home=/path/to/jdk-21
+org.gradle.parallel=true
+org.gradle.caching=true
+android.useAndroidX=true
+android.nonTransitiveRClass=true
+kotlin.code.style=official

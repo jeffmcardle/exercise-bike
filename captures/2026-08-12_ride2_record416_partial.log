@@ -1,0 +1,50 @@
+Scanning for a Nautilus console (12s)...
+Found NAUTILUS B618 [80:4B:50:BD:E5:6D]  MY17 618 Bike  <-- R618
+  console state=0 user=0 connectable=True
+
+Listening for live telemetry on the EVENT characteristic.
+Start a workout on the console and pedal. Ctrl-C to stop.
+
+    raw <- 05 09 01 01 00
+[17:19:52] console state -> 1 (user 1)
+    raw <- 11 20 00 20 48 01 00 70 25 36 e3 69 03 00 00 00 02
+    raw <- 11 20 00 40 48 01 00 08 b9 3c 7c 7a 07 00 00 00 04
+[17:19:56] t=   1.3s  resistance  4  dist  1263.0 cnt/s  work    199795 cnt/s  force  158.2
+    raw <- 11 20 00 60 48 01 00 18 fe 42 5a 70 0b 00 00 00 04
+[17:19:57] t=   2.7s  resistance  4  dist  1203.8 cnt/s  work    194662 cnt/s  force  161.7
+    raw <- 11 20 00 80 48 01 00 90 04 49 45 50 0f 00 00 00 04
+[17:19:59] t=   4.0s  resistance  4  dist  1156.5 cnt/s  work    190448 cnt/s  force  164.7
+    raw <- 11 20 00 a0 48 01 00 48 17 4f 87 34 13 00 00 00 04
+[17:20:00] t=   5.3s  resistance  4  dist  1166.2 cnt/s  work    191282 cnt/s  force  164.0
+    raw <- 11 20 00 c0 48 01 00 18 11 55 ef 0f 17 00 00 00 04
+[17:20:02] t=   6.7s  resistance  4  dist  1147.5 cnt/s  work    189582 cnt/s  force  165.2
+    raw <- 11 20 00 e0 48 01 00 68 15 5b 16 ef 1a 00 00 00 04
+[17:20:03] t=   8.0s  resistance  4  dist  1155.0 cnt/s  work    190301 cnt/s  force  164.8
+    raw <- 11 20 00 00 49 01 00 58 17 61 64 cd 1e 00 00 00 04
+[17:20:05] t=   9.3s  resistance  4  dist  1153.5 cnt/s  work    190138 cnt/s  force  164.8
+    raw <- 11 20 00 20 49 01 00 28 21 67 7f ae 22 00 00 00 04
+[17:20:06] t=  10.7s  resistance  4  dist  1159.5 cnt/s  work    190676 cnt/s  force  164.4
+    raw <- 11 20 00 40 49 01 00 f8 20 6d 0c 8c 26 00 00 00 04
+[17:20:08] t=  12.0s  resistance  4  dist  1151.2 cnt/s  work    189994 cnt/s  force  165.0
+    raw <- 11 20 00 60 49 01 00 b8 2c 73 d7 6d 2a 00 00 00 04
+[17:20:09] t=  13.3s  resistance  4  dist  1161.0 cnt/s  work    190808 cnt/s  force  164.3
+    raw <- 11 20 00 80 49 01 00 28 36 79 d0 4e 2e 00 00 00 04
+[17:20:11] t=  14.7s  resistance  4  dist  1159.5 cnt/s  work    190651 cnt/s  force  164.4
+    raw <- 11 20 00 a0 49 01 00 90 47 7f 9c 32 32 00 00 00 04
+[17:20:12] t=  16.0s  resistance  4  dist  1164.8 cnt/s  work    191193 cnt/s  force  164.1
+    raw <- 11 20 00 c0 49 01 00 58 4d 85 48 12 36 00 00 00 04
+[17:20:14] t=  17.3s  resistance  4  dist  1156.5 cnt/s  work    190401 cnt/s  force  164.6
+    raw <- 11 20 00 e0 49 01 00 b0 70 8b 66 fc 39 00 00 00 04
+[17:20:15] t=  18.7s  resistance  4  dist  1178.2 cnt/s  work    192406 cnt/s  force  163.3
+    raw <- 11 20 00 00 4a 01 00 70 9f 91 82 ea 3d 00 00 00 04
+[17:20:17] t=  20.0s  resistance  4  dist  1187.2 cnt/s  work    193173 cnt/s  force  162.7
+    raw <- 11 20 00 20 4a 01 00 10 b3 97 17 cf 41 00 00 00 04
+[17:20:18] t=  21.3s  resistance  4  dist  1167.0 cnt/s  work    191344 cnt/s  force  164.0
+    raw <- 11 20 00 40 4a 01 00 90 bf 9d 26 b1 45 00 00 00 04
+[17:20:20] t=  22.7s  resistance  4  dist  1161.0 cnt/s  work    190859 cnt/s  force  164.4
+    raw <- 11 20 00 60 4a 01 00 60 c2 a3 c4 8f 49 00 00 00 04
+[17:20:21] t=  24.0s  resistance  4  dist  1154.2 cnt/s  work    190198 cnt/s  force  164.8
+    raw <- 11 20 00 80 4a 01 00 f8 ab a9 5c 65 4d 00 00 00 04
+[17:20:23] t=  25.3s  resistance  4  dist  1134.8 cnt/s  work    188466 cnt/s  force  166.1
+    raw <- 11 20 00 a0 4a 01 00 58 8e af 5a 38 51 00 00 00 04
+[17:20:24] t=  26.7s  resistance  4  dist  1130.2 cnt/s  work    187966 cnt/s  force  166.3

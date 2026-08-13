@@ -1,0 +1,18 @@
+__pycache__/
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/gradle.properties
+*.apk
+!omni-bike-*.apk
+
+# Decompiled proprietary APK source (jadx output). Kept local-only for
+# protocol research; not ours to redistribute. Regenerate per CLAUDE.md.
+decompiled/
+
+# Original vendor APK, if it ever lands outside the *.apk rule above
+com.nautilus.omni_*.apk
+
+.idea/
