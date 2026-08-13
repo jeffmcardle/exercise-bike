@@ -32,6 +32,9 @@ android {
     }
     buildFeatures {
         compose = true
+        // Off by default since AGP 8. Needed for BuildConfig.DEBUG, which is
+        // what gates the Health Connect test-ride button out of release builds.
+        buildConfig = true
     }
 }
 
@@ -53,7 +56,16 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
+    // LocalLifecycleOwner + collectAsStateWithLifecycle. The Compose-UI copy of
+    // LocalLifecycleOwner is deprecated in favour of this one.
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
     implementation("androidx.core:core-ktx:1.19.0")
+    // Health Connect. 1.1.0 is the current stable; 1.2.0-alpha05 is newer but
+    // this is a phone app that has to keep working, not a preview target.
+    // minSdk 26 satisfies the library, but the *provider* only exists from
+    // API 28 up (in-app on 28-33, in the platform from 34), so API 26-27 fall
+    // into HealthConnectAvailability.UNSUPPORTED and the feature switches off.
+    implementation("androidx.health.connect:connect-client:1.1.0")
     // Vico 3.x merged the old :core artifact into :compose; :compose-m3 adds only
     // rememberM3VicoTheme, which maps MaterialTheme.colorScheme onto chart chrome.
     implementation("com.patrykandpatrick.vico:compose:3.2.3")

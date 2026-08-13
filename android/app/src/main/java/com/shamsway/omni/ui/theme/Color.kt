@@ -26,6 +26,7 @@ private val AmberDim = Color(0xFF3A2E06)
 private val Green = Color(0xFF66BB6A)
 private val GreenDim = Color(0xFF122C14)
 private val Red = Color(0xFFEF5350)
+private val Violet = Color(0xFFB388FF)   // cadence; the one metric with no M3 role
 
 private val Muted = Color(0xFF7A8896)
 private val Paper = Color(0xFFF7F9FB)
@@ -107,6 +108,7 @@ data class MetricColors(
     val resistance: Color,
     val distance: Color,
     val energy: Color,
+    val cadence: Color,
     /** Console is actively sending frames. */
     val live: Color,
     /** Deemphasised labels, units, placeholder dashes. */
@@ -126,6 +128,8 @@ internal fun ColorScheme.metricColorsFromScheme(): MetricColors = MetricColors(
     resistance = secondary,
     distance = primary,
     energy = secondary,
+    // Shares secondary rather than reaching for a fourth accent -- see above.
+    cadence = secondary,
     live = tertiary,
     muted = onSurfaceVariant,
 )
@@ -136,6 +140,7 @@ internal val OmniDarkMetrics = MetricColors(
     resistance = Amber,
     distance = Cyan,
     energy = Amber,
+    cadence = Violet,
     live = Green,
     muted = Muted,
 )
@@ -146,6 +151,7 @@ internal val OmniLightMetrics = MetricColors(
     resistance = Color(0xFF8A6400),
     distance = Color(0xFF00697A),
     energy = Color(0xFF8A6400),
+    cadence = Color(0xFF5A3FA8),
     live = Color(0xFF2A6B2E),
     muted = Color(0xFF5B646D),
 )

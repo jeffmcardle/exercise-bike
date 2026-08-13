@@ -80,7 +80,8 @@ payload = (bytes([n.T_WORKOUT_RECORD_ID]) + struct.pack("<H", 415)
            + bytes([n.T_WORKOUT_FINISH_TIME, 0x00, 13, 56, 15])
            + bytes([n.T_WORKOUT_ELAPSED_TIME]) + struct.pack("<H", 1656)
            + bytes([n.T_WORKOUT_DISTANCE]) + struct.pack("<H", 539)
-           + bytes([n.T_WORKOUT_AVG_SPEED]) + struct.pack("<H", 1171))
+           + bytes([n.T_WORKOUT_AVG_SPEED]) + struct.pack("<H", 1171)
+           + bytes([n.T_WORKOUT_AVG_POWER]) + struct.pack("<H", 4325))
 rec += payload
 rec[0] = len(rec)
 rec[2] = n._checksum(rec)
@@ -90,6 +91,10 @@ check("finish time skips its first value byte",
       (w["hour"], w["minute"], w["second"]), (15, 56, 13))
 check("distance scaling (hundredths of a mile)", w["distance_mi"], 5.39, 1e-9)
 check("speed scaling (hundredths of mph)", w["avg_speed_mph"], 11.71, 1e-9)
+# Util.java scales speed and distance but not power, so the original app showed
+# this exact value as "4325 W". Guarding it is the whole point of this check.
+check("power scaling (hundredths of a watt)", w["avg_power_watts"], 43.25, 1e-9)
+check("raw power is not named as watts", "avg_power_w" in w, False)
 try:
     n.parse_workout(bytes([5, 20, 0, 2, 25]))
     check("status byte 2 raises OmniError", False, True)

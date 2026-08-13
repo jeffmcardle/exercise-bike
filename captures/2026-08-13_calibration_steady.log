@@ -1,0 +1,422 @@
+Scanning for a Nautilus console (12s)...
+Found NAUTILUS B618 [80:4B:50:BD:E5:6D]  MY17 618 Bike  <-- R618
+  console state=0 user=0 connectable=True
+
+Listening for live telemetry on the EVENT characteristic.
+Start a workout on the console and pedal. Ctrl-C to stop.
+
+    raw <- 05 09 01 01 00
+[18:18:33] console state -> 1 (user 1)
+    raw <- 11 20 00 80 c4 00 00 00 69 66 e9 c2 03 00 00 00 04
+    raw <- 11 20 00 a0 c4 00 00 c0 0b 6c 9d 7e 07 00 00 00 04
+[18:18:37] t=   1.4s  resistance  4  10.80 mph  0.004 mi   37.7 W  force  169.7
+    raw <- 11 20 00 c0 c4 00 00 80 db 71 db 4a 0b 00 00 00 04
+[18:18:38] t=   2.8s  resistance  4  11.12 mph  0.009 mi   38.5 W  force  167.3
+    raw <- 11 20 00 e0 c4 00 00 00 b9 77 16 1c 0f 00 00 00 04
+[18:18:40] t=   4.3s  resistance  4  11.06 mph  0.013 mi   38.2 W  force  166.6
+    raw <- 11 20 00 00 c5 00 00 40 76 7d 91 e1 12 00 00 00 04
+[18:18:41] t=   5.7s  resistance  4  11.13 mph  0.017 mi   38.3 W  force  168.3
+    raw <- 11 20 00 20 c5 00 00 00 25 83 b6 a1 16 00 00 00 04
+[18:18:42] t=   7.1s  resistance  4  10.95 mph  0.022 mi   37.8 W  force  168.9
+    raw <- 11 20 00 40 c5 00 00 00 b4 88 0e 56 1a 00 00 00 04
+[18:18:44] t=   8.6s  resistance  4  10.66 mph  0.026 mi   37.1 W  force  170.6
+    raw <- 11 20 00 60 c5 00 00 80 68 8e 52 18 1e 00 00 00 04
+[18:18:45] t=  10.0s  resistance  4  10.83 mph  0.030 mi   37.7 W  force  168.7
+    raw <- 11 20 00 80 c5 00 00 00 20 94 b1 db 21 00 00 00 04
+[18:18:47] t=  11.4s  resistance  4  10.85 mph  0.035 mi   37.8 W  force  168.5
+    raw <- 11 20 00 a0 c5 00 00 80 f8 99 1c ab 25 00 00 00 04
+[18:18:48] t=  12.9s  resistance  4  11.04 mph  0.039 mi   38.1 W  force  166.9
+    raw <- 11 20 00 c0 c5 00 00 00 c1 9f b5 74 29 00 00 00 04
+[18:18:50] t=  14.3s  resistance  4  10.99 mph  0.044 mi   37.9 W  force  167.6
+    raw <- 11 20 00 e0 c5 00 00 40 a8 a5 75 49 2d 00 00 00 04
+[18:18:51] t=  15.8s  resistance  4  11.01 mph  0.048 mi   37.8 W  force  166.2
+    raw <- 11 20 00 00 c6 00 00 40 79 ab 27 16 31 00 00 00 04
+[18:18:53] t=  17.3s  resistance  4  10.90 mph  0.052 mi   37.4 W  force  167.2
+    raw <- 11 20 00 20 c6 00 00 00 36 b1 74 db 34 00 00 00 04
+[18:18:54] t=  18.8s  resistance  4  10.69 mph  0.057 mi   36.7 W  force  168.2
+    raw <- 11 20 00 40 c6 00 00 40 f8 b6 c5 a2 38 00 00 00 04
+[18:18:55] t=  20.1s  resistance  4  10.78 mph  0.061 mi   37.2 W  force  168.0
+    raw <- 11 20 00 60 c6 00 00 80 bd bc 2e 6b 3c 00 00 00 04
+[18:18:57] t=  21.6s  resistance  4  11.04 mph  0.066 mi   38.1 W  force  167.8
+    raw <- 11 20 00 80 c6 00 00 40 86 c2 df 34 40 00 00 00 04
+[18:18:58] t=  23.0s  resistance  4  11.06 mph  0.070 mi   38.2 W  force  167.6
+    raw <- 11 20 00 a0 c6 00 00 00 62 c8 78 05 44 00 00 00 04
+[18:19:00] t=  24.5s  resistance  4  10.94 mph  0.074 mi   37.6 W  force  166.7
+    raw <- 11 20 00 c0 c6 00 00 40 46 ce 23 d9 47 00 00 00 04
+[18:19:01] t=  25.9s  resistance  4  11.02 mph  0.079 mi   37.8 W  force  166.3
+    raw <- 11 20 00 e0 c6 00 00 80 1e d4 77 a8 4b 00 00 00 04
+[18:19:03] t=  27.4s  resistance  4  11.05 mph  0.083 mi   37.9 W  force  166.9
+    raw <- 11 20 00 00 c7 00 00 40 f8 d9 56 78 4f 00 00 00 04
+[18:19:04] t=  28.9s  resistance  4  10.95 mph  0.088 mi   37.5 W  force  166.8
+    raw <- 11 20 00 20 c7 00 00 80 f6 df 54 55 53 00 00 00 04
+[18:19:06] t=  30.3s  resistance  4  10.92 mph  0.092 mi   37.3 W  force  165.0
+    raw <- 11 20 00 40 c7 00 00 c0 2e e6 c0 46 57 00 00 00 04
+[18:19:07] t=  32.0s  resistance  4  10.78 mph  0.097 mi   36.5 W  force  162.3
+    raw <- 11 20 00 60 c7 00 00 c0 89 ec 2d 44 5b 00 00 00 04
+[18:19:09] t=  33.5s  resistance  4  10.91 mph  0.102 mi   36.5 W  force  160.7
+    raw <- 11 20 00 80 c7 00 00 80 77 f2 43 1b 5f 00 00 00 04
+[18:19:10] t=  35.0s  resistance  4  10.87 mph  0.106 mi   36.4 W  force  165.8
+    raw <- 11 20 00 a0 c7 00 00 c0 59 f8 35 ee 62 00 00 00 04
+[18:19:12] t=  36.5s  resistance  4  11.03 mph  0.111 mi   37.3 W  force  166.4
+    raw <- 11 20 00 c0 c7 00 00 80 39 fe 40 c0 66 00 00 00 04
+[18:19:13] t=  38.0s  resistance  4  10.83 mph  0.115 mi   37.0 W  force  166.5
+    raw <- 11 20 00 e0 c7 00 00 00 fc 03 a8 87 6a 00 00 00 04
+[18:19:15] t=  39.4s  resistance  4  10.91 mph  0.120 mi   37.4 W  force  167.9
+    raw <- 11 20 00 00 c8 00 00 00 c0 09 9d 4f 6e 00 00 00 04
+[18:19:16] t=  40.8s  resistance  4  10.93 mph  0.124 mi   37.6 W  force  167.9
+    raw <- 11 20 00 20 c8 00 00 40 8d 0f f2 1a 72 00 00 00 04
+[18:19:18] t=  42.3s  resistance  4  10.97 mph  0.128 mi   37.8 W  force  167.4
+    raw <- 11 20 00 40 c8 00 00 00 6d 15 fd ec 75 00 00 00 04
+[18:19:19] t=  43.8s  resistance  4  10.86 mph  0.133 mi   37.3 W  force  166.5
+    raw <- 11 20 00 60 c8 00 00 c0 2e 1b 1f b4 79 00 00 00 04
+[18:19:20] t=  45.2s  resistance  4  10.95 mph  0.137 mi   37.7 W  force  168.1
+    raw <- 11 20 00 80 c8 00 00 40 e3 20 63 76 7d 00 00 00 04
+[18:19:22] t=  46.6s  resistance  4  10.99 mph  0.142 mi   37.9 W  force  168.6
+    raw <- 11 20 00 a0 c8 00 00 40 9f 26 6a 3b 81 00 00 00 04
+[18:19:23] t=  48.0s  resistance  4  11.09 mph  0.146 mi   38.4 W  force  168.3
+    raw <- 11 20 00 c0 c8 00 00 00 50 2c 4d fc 84 00 00 00 04
+[18:19:25] t=  49.5s  resistance  4  10.85 mph  0.150 mi   37.6 W  force  168.8
+    raw <- 11 20 00 e0 c8 00 00 80 ec 31 af b5 88 00 00 00 04
+[18:19:26] t=  50.8s  resistance  4  11.08 mph  0.154 mi   38.5 W  force  170.0
+    raw <- 11 20 00 00 c9 00 00 40 b2 37 48 7e 8c 00 00 00 04
+[18:19:28] t=  52.3s  resistance  4  10.82 mph  0.159 mi   37.6 W  force  167.8
+    raw <- 11 20 00 20 c9 00 00 c0 9e 3d ec 54 90 00 00 00 04
+[18:19:29] t=  53.8s  resistance  4  10.96 mph  0.163 mi   37.8 W  force  165.9
+    raw <- 11 20 00 40 c9 00 00 00 90 43 44 2d 94 00 00 00 04
+[18:19:31] t=  55.3s  resistance  4  10.80 mph  0.168 mi   36.9 W  force  165.6
+    raw <- 11 20 00 60 c9 00 00 00 5c 49 25 f8 97 00 00 00 04
+[18:19:32] t=  56.7s  resistance  4  11.00 mph  0.172 mi   37.6 W  force  167.5
+    raw <- 11 20 00 80 c9 00 00 80 37 4f a7 c8 9b 00 00 00 04
+[18:19:34] t=  58.2s  resistance  4  10.87 mph  0.177 mi   37.2 W  force  166.8
+    raw <- 11 20 00 a0 c9 00 00 00 16 55 3f 9a 9f 00 00 00 04
+[18:19:35] t=  59.6s  resistance  4  11.01 mph  0.181 mi   37.8 W  force  166.5
+    raw <- 11 20 00 c0 c9 00 00 40 d7 5a 32 61 a3 00 00 00 04
+[18:19:36] t=  61.1s  resistance  4  10.98 mph  0.186 mi   37.7 W  force  168.1
+    raw <- 11 20 00 e0 c9 00 00 80 9f 60 b4 2a a7 00 00 00 04
+[18:19:38] t=  62.6s  resistance  4  10.93 mph  0.190 mi   37.6 W  force  167.7
+    raw <- 11 20 00 00 ca 00 00 80 83 66 48 fe aa 00 00 00 04
+[18:19:39] t=  64.0s  resistance  4  10.86 mph  0.194 mi   37.3 W  force  166.3
+    raw <- 11 20 00 20 ca 00 00 00 64 6c 99 d0 ae 00 00 00 04
+[18:19:41] t=  65.5s  resistance  4  10.84 mph  0.199 mi   37.2 W  force  166.4
+    raw <- 11 20 00 40 ca 00 00 40 33 72 a9 9c b2 00 00 00 04
+[18:19:42] t=  66.9s  resistance  4  11.04 mph  0.203 mi   37.8 W  force  167.3
+    raw <- 11 20 00 60 ca 00 00 80 fa 77 ce 65 b6 00 00 00 04
+[18:19:44] t=  68.4s  resistance  4  10.87 mph  0.208 mi   37.4 W  force  167.7
+    raw <- 11 20 00 80 ca 00 00 c0 af 7d 59 28 ba 00 00 00 04
+[18:19:45] t=  69.8s  resistance  4  10.86 mph  0.212 mi   37.5 W  force  168.7
+    raw <- 11 20 00 a0 ca 00 00 c0 5f 83 f5 e8 bd 00 00 00 04
+[18:19:47] t=  71.3s  resistance  4  10.78 mph  0.216 mi   37.3 W  force  168.9
+    raw <- 11 20 00 c0 ca 00 00 c0 2a 89 78 b3 c1 00 00 00 04
+[18:19:48] t=  72.6s  resistance  4  11.08 mph  0.221 mi   38.4 W  force  167.5
+    raw <- 11 20 00 e0 ca 00 00 80 ea 8e df 79 c5 00 00 00 04
+[18:19:49] t=  74.1s  resistance  4  11.02 mph  0.225 mi   38.1 W  force  168.1
+    raw <- 11 20 00 00 cb 00 00 40 9d 94 7f 3b c9 00 00 00 04
+[18:19:51] t=  75.6s  resistance  4  10.93 mph  0.229 mi   37.8 W  force  168.7
+    raw <- 11 20 00 20 cb 00 00 00 59 9a 6e 00 cd 00 00 00 04
+[18:19:52] t=  77.0s  resistance  4  10.89 mph  0.234 mi   37.7 W  force  168.3
+    raw <- 11 20 00 40 cb 00 00 80 23 a0 c3 ca d0 00 00 00 04
+[18:19:54] t=  78.4s  resistance  4  11.01 mph  0.238 mi   38.1 W  force  167.6
+    raw <- 11 20 00 60 cb 00 00 c0 db a5 69 8e d4 00 00 00 04
+[18:19:55] t=  79.8s  resistance  4  11.12 mph  0.242 mi   38.4 W  force  168.5
+    raw <- 11 20 00 80 cb 00 00 80 8f ab 67 50 d8 00 00 00 04
+[18:19:57] t=  81.3s  resistance  4  10.90 mph  0.247 mi   37.7 W  force  168.7
+    raw <- 11 20 00 a0 cb 00 00 c0 56 b1 8c 19 dc 00 00 00 04
+[18:19:58] t=  82.7s  resistance  4  10.90 mph  0.251 mi   37.7 W  force  167.7
+    raw <- 11 20 00 c0 cb 00 00 c0 0b b7 00 dc df 00 00 00 04
+[18:19:59] t=  84.2s  resistance  4  10.80 mph  0.255 mi   37.4 W  force  168.6
+    raw <- 11 20 00 e0 cb 00 00 80 cf bc dd a3 e3 00 00 00 04
+[18:20:01] t=  85.6s  resistance  4  10.83 mph  0.260 mi   37.4 W  force  167.9
+    raw <- 11 20 00 00 cc 00 00 40 a7 c2 03 73 e7 00 00 00 04
+[18:20:02] t=  87.1s  resistance  4  10.78 mph  0.264 mi   37.2 W  force  166.9
+    raw <- 11 20 00 20 cc 00 00 40 85 c8 6c 44 eb 00 00 00 04
+[18:20:04] t=  88.5s  resistance  4  11.07 mph  0.269 mi   38.0 W  force  166.6
+    raw <- 11 20 00 40 cc 00 00 c0 5e ce 34 14 ef 00 00 00 04
+[18:20:05] t=  90.0s  resistance  4  10.93 mph  0.273 mi   37.5 W  force  166.9
+    raw <- 11 20 00 60 cc 00 00 c0 3b d4 41 e5 f2 00 00 00 04
+[18:20:07] t=  91.5s  resistance  4  10.95 mph  0.278 mi   37.5 W  force  166.6
+    raw <- 11 20 00 80 cc 00 00 00 13 da 39 b4 f6 00 00 00 04
+[18:20:08] t=  92.9s  resistance  4  10.84 mph  0.282 mi   37.2 W  force  166.8
+    raw <- 11 20 00 a0 cc 00 00 80 d1 df 2a 7a fa 00 00 00 04
+[18:20:10] t=  94.3s  resistance  4  11.06 mph  0.286 mi   38.0 W  force  168.2
+    raw <- 11 20 00 c0 cc 00 00 40 8a e5 ff 3d fe 00 00 00 04
+[18:20:11] t=  95.8s  resistance  4  10.87 mph  0.291 mi   37.5 W  force  168.4
+    raw <- 11 20 00 e0 cc 00 00 00 2e eb 12 fa 01 01 00 00 04
+[18:20:12] t=  97.2s  resistance  4  10.94 mph  0.295 mi   37.9 W  force  169.5
+    raw <- 11 20 00 00 cd 00 00 c0 ec f0 1a c0 05 01 00 00 04
+[18:20:14] t=  98.6s  resistance  4  10.84 mph  0.299 mi   37.6 W  force  168.2
+    raw <- 11 20 00 20 cd 00 00 c0 b5 f6 e2 89 09 01 00 00 04
+[18:20:15] t= 100.0s  resistance  4  11.16 mph  0.304 mi   38.7 W  force  167.6
+    raw <- 11 20 00 40 cd 00 00 80 8e fc 64 59 0d 01 00 00 04
+[18:20:17] t= 101.5s  resistance  4  11.01 mph  0.308 mi   37.9 W  force  166.8
+    raw <- 11 20 00 60 cd 00 00 40 62 02 16 27 11 01 00 00 04
+[18:20:18] t= 102.9s  resistance  4  11.06 mph  0.313 mi   38.0 W  force  167.1
+    raw <- 11 20 00 80 cd 00 00 c0 30 08 e0 f2 14 01 00 00 04
+[18:20:20] t= 104.5s  resistance  4  10.70 mph  0.317 mi   36.8 W  force  167.4
+    raw <- 11 20 00 a0 cd 00 00 80 08 0e 06 c2 18 01 00 00 04
+[18:20:21] t= 105.9s  resistance  4  10.79 mph  0.322 mi   37.1 W  force  166.9
+    raw <- 11 20 00 c0 cd 00 00 40 dd 13 16 90 1c 01 00 00 04
+[18:20:23] t= 107.3s  resistance  4  10.88 mph  0.326 mi   37.4 W  force  167.0
+    raw <- 11 20 00 e0 cd 00 00 40 9c 19 36 56 20 01 00 00 04
+[18:20:24] t= 108.8s  resistance  4  11.13 mph  0.330 mi   38.3 W  force  168.1
+    raw <- 11 20 00 00 ce 00 00 80 60 1f 42 1e 24 01 00 00 04
+[18:20:26] t= 110.2s  resistance  4  10.99 mph  0.335 mi   37.9 W  force  167.9
+    raw <- 11 20 00 20 ce 00 00 c0 1e 25 1c e4 27 01 00 00 04
+[18:20:27] t= 111.7s  resistance  4  10.83 mph  0.339 mi   37.4 W  force  168.2
+    raw <- 11 20 00 40 ce 00 00 80 ce 2a a0 a4 2b 01 00 00 04
+[18:20:28] t= 113.1s  resistance  4  10.80 mph  0.343 mi   37.4 W  force  168.9
+    raw <- 11 20 00 60 ce 00 00 00 7b 30 f2 63 2f 01 00 00 04
+[18:20:30] t= 114.5s  resistance  4  10.93 mph  0.348 mi   37.9 W  force  169.0
+    raw <- 11 20 00 80 ce 00 00 80 25 36 86 22 33 01 00 00 04
+[18:20:31] t= 115.9s  resistance  4  10.98 mph  0.352 mi   38.2 W  force  169.2
+    raw <- 11 20 00 a0 ce 00 00 00 d4 3b 94 e2 36 01 00 00 04
+[18:20:33] t= 117.3s  resistance  4  10.98 mph  0.356 mi   38.2 W  force  168.9
+    raw <- 11 20 00 c0 ce 00 00 40 9b 41 b8 ab 3a 01 00 00 04
+[18:20:34] t= 118.8s  resistance  4  10.85 mph  0.361 mi   37.6 W  force  167.7
+    raw <- 11 20 00 e0 ce 00 00 40 6f 47 82 79 3e 01 00 00 04
+[18:20:36] t= 120.3s  resistance  4  10.86 mph  0.365 mi   37.5 W  force  167.1
+    raw <- 11 20 00 00 cf 00 00 c0 49 4d a8 49 42 01 00 00 04
+[18:20:37] t= 121.7s  resistance  4  10.97 mph  0.370 mi   37.7 W  force  166.8
+    raw <- 11 20 00 20 cf 00 00 c0 44 53 7e 25 46 01 00 00 04
+[18:20:38] t= 123.2s  resistance  4  11.10 mph  0.374 mi   38.0 W  force  165.2
+    raw <- 11 20 00 40 cf 00 00 80 4d 59 38 06 4a 01 00 00 04
+[18:20:40] t= 124.7s  resistance  4  11.03 mph  0.379 mi   37.5 W  force  164.5
+    raw <- 11 20 00 60 cf 00 00 40 3a 5f f2 dc 4d 01 00 00 04
+[18:20:42] t= 126.2s  resistance  4  10.80 mph  0.383 mi   36.7 W  force  165.8
+    raw <- 11 20 00 80 cf 00 00 00 0c 65 ea a9 51 01 00 00 04
+[18:20:43] t= 127.7s  resistance  4  10.79 mph  0.388 mi   36.8 W  force  167.2
+    raw <- 11 20 00 a0 cf 00 00 80 d9 6a 56 75 55 01 00 00 04
+[18:20:44] t= 129.1s  resistance  4  10.92 mph  0.392 mi   37.5 W  force  167.5
+    raw <- 11 20 00 c0 cf 00 00 80 a6 70 94 40 59 01 00 00 04
+[18:20:46] t= 130.5s  resistance  4  11.14 mph  0.396 mi   38.3 W  force  167.4
+    raw <- 11 20 00 e0 cf 00 00 00 6a 76 5a 08 5d 01 00 00 04
+[18:20:47] t= 132.0s  resistance  4  11.01 mph  0.401 mi   37.9 W  force  167.9
+    raw <- 11 20 00 00 d0 00 00 c0 3e 7c 6a d6 60 01 00 00 04
+[18:20:49] t= 133.4s  resistance  4  10.92 mph  0.405 mi   37.6 W  force  167.1
+    raw <- 11 20 00 20 d0 00 00 c0 19 82 be a6 64 01 00 00 04
+[18:20:50] t= 134.9s  resistance  4  10.77 mph  0.410 mi   37.0 W  force  166.7
+    raw <- 11 20 00 40 d0 00 00 80 01 88 ac 7b 68 01 00 00 04
+[18:20:52] t= 136.4s  resistance  4  10.95 mph  0.414 mi   37.5 W  force  166.1
+    raw <- 11 20 00 60 d0 00 00 00 f1 8d 64 53 6c 01 00 00 04
+[18:20:53] t= 137.9s  resistance  4  10.93 mph  0.419 mi   37.3 W  force  165.7
+    raw <- 11 20 00 80 d0 00 00 00 e9 93 26 2e 70 01 00 00 04
+[18:20:55] t= 139.4s  resistance  4  10.81 mph  0.423 mi   36.8 W  force  165.3
+    raw <- 11 20 00 a0 d0 00 00 40 d8 99 c6 05 74 01 00 00 04
+[18:20:56] t= 140.9s  resistance  4  10.74 mph  0.428 mi   36.6 W  force  165.8
+    raw <- 11 20 00 c0 d0 00 00 40 b2 9f bc d5 77 01 00 00 04
+[18:20:58] t= 142.3s  resistance  4  10.96 mph  0.432 mi   37.4 W  force  166.8
+    raw <- 11 20 00 e0 d0 00 00 00 a4 a5 42 ae 7b 01 00 00 04
+[18:20:59] t= 143.9s  resistance  4  10.95 mph  0.437 mi   37.4 W  force  165.6
+    raw <- 11 20 00 00 d1 00 00 80 8c ab 76 83 7f 01 00 00 04
+[18:21:01] t= 145.2s  resistance  4  11.12 mph  0.441 mi   38.0 W  force  166.1
+    raw <- 11 20 00 20 d1 00 00 c0 6b b1 54 55 83 01 00 00 04
+[18:21:02] t= 146.7s  resistance  4  10.85 mph  0.446 mi   37.1 W  force  166.6
+    raw <- 11 20 00 40 d1 00 00 00 67 b7 40 31 87 01 00 00 04
+[18:21:04] t= 148.2s  resistance  4  11.06 mph  0.450 mi   37.7 W  force  165.1
+    raw <- 11 20 00 60 d1 00 00 40 56 bd e0 08 8b 01 00 00 04
+[18:21:05] t= 149.7s  resistance  4  10.89 mph  0.455 mi   37.1 W  force  165.8
+    raw <- 11 20 00 80 d1 00 00 00 38 c3 a4 db 8e 01 00 00 04
+[18:21:06] t= 151.2s  resistance  4  10.99 mph  0.459 mi   37.5 W  force  166.4
+    raw <- 11 20 00 a0 d1 00 00 c0 0e c9 6e aa 92 01 00 00 04
+[18:21:08] t= 152.7s  resistance  4  10.81 mph  0.463 mi   37.0 W  force  167.0
+    raw <- 11 20 00 c0 d1 00 00 40 ea ce f0 7a 96 01 00 00 04
+[18:21:09] t= 154.1s  resistance  4  10.95 mph  0.468 mi   37.5 W  force  166.7
+    raw <- 11 20 00 e0 d1 00 00 40 d0 d4 3c 4f 9a 01 00 00 04
+[18:21:11] t= 155.6s  resistance  4  10.96 mph  0.472 mi   37.5 W  force  166.2
+    raw <- 11 20 00 00 d2 00 00 c0 96 da 1a 18 9e 01 00 00 04
+[18:21:12] t= 157.0s  resistance  4  11.11 mph  0.477 mi   38.1 W  force  167.8
+    raw <- 11 20 00 20 d2 00 00 80 5e e0 6e e1 a1 01 00 00 04
+[18:21:14] t= 158.5s  resistance  4  10.78 mph  0.481 mi   37.0 W  force  167.7
+    raw <- 11 20 00 40 d2 00 00 40 39 e6 aa b1 a5 01 00 00 04
+[18:21:15] t= 159.9s  resistance  4  10.84 mph  0.486 mi   37.3 W  force  166.7
+    raw <- 11 20 00 60 d2 00 00 80 1f ec 0e 86 a9 01 00 00 04
+[18:21:17] t= 161.4s  resistance  4  10.92 mph  0.490 mi   37.5 W  force  166.2
+    raw <- 11 20 00 80 d2 00 00 40 30 f2 9e 69 ad 01 00 00 04
+[18:21:18] t= 163.0s  resistance  4  10.91 mph  0.495 mi   37.2 W  force  164.1
+    raw <- 11 20 00 a0 d2 00 00 80 48 f8 d4 4f b1 01 00 00 04
+[18:21:20] t= 164.4s  resistance  4  10.96 mph  0.499 mi   37.1 W  force  163.8
+    raw <- 11 20 00 c0 d2 00 00 00 4d fe 0c 2f b5 01 00 00 04
+[18:21:21] t= 165.9s  resistance  4  10.95 mph  0.504 mi   37.0 W  force  164.7
+    raw <- 11 20 00 e0 d2 00 00 40 59 04 04 11 b9 01 00 00 04
+[18:21:23] t= 167.5s  resistance  4  10.94 mph  0.508 mi   36.9 W  force  164.4
+    raw <- 11 20 00 00 d3 00 00 c0 5a 0a 2a ef bc 01 00 00 04
+[18:21:24] t= 168.9s  resistance  4  10.97 mph  0.513 mi   37.1 W  force  164.9
+    raw <- 11 20 00 20 d3 00 00 c0 4a 10 10 c7 c0 01 00 00 04
+[18:21:26] t= 170.4s  resistance  4  10.92 mph  0.518 mi   37.0 W  force  165.7
+    raw <- 11 20 00 40 d3 00 00 c0 2e 16 a4 9a c4 01 00 00 04
+[18:21:27] t= 172.0s  resistance  4  10.91 mph  0.522 mi   37.2 W  force  166.3
+    raw <- 11 20 00 60 d3 00 00 40 0a 1c 26 6b c8 01 00 00 04
+[18:21:29] t= 173.4s  resistance  4  10.93 mph  0.526 mi   37.3 W  force  166.7
+    raw <- 11 20 00 80 d3 00 00 40 d2 21 92 34 cc 01 00 00 04
+[18:21:30] t= 174.8s  resistance  4  10.92 mph  0.531 mi   37.5 W  force  167.7
+    raw <- 11 20 00 a0 d3 00 00 00 b0 27 e4 05 d0 01 00 00 04
+[18:21:32] t= 176.3s  resistance  4  11.09 mph  0.535 mi   38.1 W  force  166.6
+    raw <- 11 20 00 c0 d3 00 00 00 8e 2d 4e d7 d3 01 00 00 04
+[18:21:33] t= 177.8s  resistance  4  10.90 mph  0.540 mi   37.4 W  force  166.6
+    raw <- 11 20 00 e0 d3 00 00 c0 66 33 d0 a6 d7 01 00 00 04
+[18:21:35] t= 179.2s  resistance  4  10.94 mph  0.544 mi   37.5 W  force  166.9
+    raw <- 11 20 00 00 d4 00 00 40 59 39 9a 7f db 01 00 00 04
+[18:21:36] t= 180.8s  resistance  4  10.82 mph  0.549 mi   37.0 W  force  165.5
+    raw <- 11 20 00 20 d4 00 00 00 49 3f 68 57 df 01 00 00 04
+[18:21:38] t= 182.2s  resistance  4  10.95 mph  0.553 mi   37.4 W  force  165.7
+    raw <- 11 20 00 40 d4 00 00 c0 31 45 b2 2c e3 01 00 00 04
+[18:21:39] t= 183.7s  resistance  4  10.90 mph  0.558 mi   37.1 W  force  166.1
+    raw <- 11 20 00 60 d4 00 00 00 29 4b 30 07 e7 01 00 00 04
+[18:21:40] t= 185.1s  resistance  4  11.09 mph  0.562 mi   37.8 W  force  165.3
+    raw <- 11 20 00 80 d4 00 00 40 22 51 66 e2 ea 01 00 00 04
+[18:21:42] t= 186.6s  resistance  4  10.93 mph  0.567 mi   37.2 W  force  165.3
+    raw <- 11 20 00 a0 d4 00 00 80 fc 56 74 b2 ee 01 00 00 04
+[18:21:43] t= 188.1s  resistance  4  10.99 mph  0.571 mi   37.4 W  force  166.8
+    raw <- 11 20 00 c0 d4 00 00 00 d2 5c ca 80 f2 01 00 00 04
+[18:21:45] t= 189.6s  resistance  4  10.90 mph  0.576 mi   37.3 W  force  167.0
+    raw <- 11 20 00 e0 d4 00 00 00 bd 62 e4 56 f6 01 00 00 04
+[18:21:46] t= 191.1s  resistance  4  10.78 mph  0.580 mi   36.9 W  force  166.0
+    raw <- 11 20 00 00 d5 00 00 80 95 68 50 26 fa 01 00 00 04
+[18:21:48] t= 192.5s  resistance  4  10.96 mph  0.585 mi   37.5 W  force  166.9
+    raw <- 11 20 00 20 d5 00 00 00 5d 6e 8c ef fd 01 00 00 04
+[18:21:49] t= 194.0s  resistance  4  10.93 mph  0.589 mi   37.5 W  force  167.7
+    raw <- 11 20 00 40 d5 00 00 40 1e 74 80 b6 01 02 00 00 04
+[18:21:51] t= 195.4s  resistance  4  11.11 mph  0.593 mi   38.3 W  force  168.1
+    raw <- 11 20 00 60 d5 00 00 00 d4 79 3c 79 05 02 00 00 04
+[18:21:52] t= 196.8s  resistance  4  10.92 mph  0.598 mi   37.8 W  force  168.6
+    raw <- 11 20 00 80 d5 00 00 80 7e 7f d0 37 09 02 00 00 04
+[18:21:54] t= 198.3s  resistance  4  10.85 mph  0.602 mi   37.6 W  force  169.2
+    raw <- 11 20 00 a0 d5 00 00 00 32 85 b8 f9 0c 02 00 00 04
+[18:21:55] t= 199.7s  resistance  4  10.92 mph  0.606 mi   37.9 W  force  168.7
+    raw <- 11 20 00 c0 d5 00 00 c0 f7 8a 50 c2 10 02 00 00 04
+[18:21:56] t= 201.1s  resistance  4  10.95 mph  0.611 mi   38.0 W  force  167.9
+    raw <- 11 20 00 e0 d5 00 00 00 bd 90 b8 8a 14 02 00 00 04
+[18:21:58] t= 202.6s  resistance  4  10.83 mph  0.615 mi   37.4 W  force  167.7
+    raw <- 11 20 00 00 d6 00 00 80 76 96 d4 4e 18 02 00 00 04
+[18:21:59] t= 204.0s  resistance  4  10.94 mph  0.619 mi   37.8 W  force  168.5
+    raw <- 11 20 00 20 d6 00 00 40 3b 9c 10 17 1c 02 00 00 04
+[18:22:01] t= 205.4s  resistance  4  10.84 mph  0.624 mi   37.5 W  force  167.8
+    raw <- 11 20 00 40 d6 00 00 40 0a a2 08 e3 1f 02 00 00 04
+[18:22:02] t= 206.9s  resistance  4  11.05 mph  0.628 mi   38.2 W  force  167.3
+    raw <- 11 20 00 60 d6 00 00 c0 dd a7 a4 b0 23 02 00 00 04
+[18:22:04] t= 208.4s  resistance  4  10.74 mph  0.633 mi   37.0 W  force  167.2
+    raw <- 11 20 00 80 d6 00 00 00 bc ad 24 82 27 02 00 00 04
+[18:22:05] t= 209.9s  resistance  4  10.72 mph  0.637 mi   36.8 W  force  166.5
+    raw <- 11 20 00 a0 d6 00 00 00 aa b3 50 59 2b 02 00 00 04
+[18:22:07] t= 211.3s  resistance  4  10.98 mph  0.642 mi   37.6 W  force  165.8
+    raw <- 11 20 00 c0 d6 00 00 c0 8a b9 b8 2b 2f 02 00 00 04
+[18:22:08] t= 212.7s  resistance  4  11.10 mph  0.646 mi   38.0 W  force  166.5
+    raw <- 11 20 00 e0 d6 00 00 00 66 bf 24 fc 32 02 00 00 04
+[18:22:10] t= 214.2s  resistance  4  11.19 mph  0.650 mi   38.3 W  force  166.6
+    raw <- 11 20 00 00 d7 00 00 00 33 c5 60 c7 36 02 00 00 04
+[18:22:11] t= 215.7s  resistance  4  10.92 mph  0.655 mi   37.5 W  force  167.4
+    raw <- 11 20 00 20 d7 00 00 80 2d cb 08 a3 3a 02 00 00 04
+[18:22:13] t= 217.2s  resistance  4  10.80 mph  0.659 mi   36.9 W  force  165.3
+    raw <- 11 20 00 40 d7 00 00 c0 31 d1 28 82 3e 02 00 00 04
+[18:22:14] t= 218.7s  resistance  4  10.81 mph  0.664 mi   36.8 W  force  164.8
+    raw <- 11 20 00 60 d7 00 00 00 14 d7 1c 55 42 02 00 00 04
+[18:22:15] t= 220.2s  resistance  4  10.86 mph  0.668 mi   36.9 W  force  166.3
+    raw <- 11 20 00 80 d7 00 00 00 dc dc 88 1e 46 02 00 00 04
+[18:22:17] t= 221.7s  resistance  4  10.83 mph  0.673 mi   37.0 W  force  167.7
+    raw <- 11 20 00 a0 d7 00 00 00 b5 e2 24 ee 49 02 00 00 04
+[18:22:18] t= 223.1s  resistance  4  11.01 mph  0.677 mi   37.8 W  force  166.8
+    raw <- 11 20 00 c0 d7 00 00 00 a0 e8 3c c4 4d 02 00 00 04
+[18:22:20] t= 224.5s  resistance  4  11.02 mph  0.682 mi   37.8 W  force  166.0
+    raw <- 11 20 00 e0 d7 00 00 80 8b ee 84 9a 51 02 00 00 04
+[18:22:21] t= 226.0s  resistance  4  11.20 mph  0.686 mi   38.3 W  force  166.0
+    raw <- 11 20 00 00 d8 00 00 80 75 f4 40 70 55 02 00 00 04
+[18:22:23] t= 227.5s  resistance  4  10.87 mph  0.691 mi   37.1 W  force  166.0
+    raw <- 11 20 00 20 d8 00 00 00 49 fa dc 3d 59 02 00 00 04
+[18:22:24] t= 228.9s  resistance  4  10.90 mph  0.695 mi   37.3 W  force  167.1
+    raw <- 11 20 00 40 d8 00 00 80 0f 00 bc 06 5d 02 00 00 04
+[18:22:26] t= 230.4s  resistance  4  10.91 mph  0.699 mi   37.4 W  force  167.8
+    raw <- 11 20 00 60 d8 00 00 c0 d5 05 84 cf 60 02 00 00 04
+[18:22:27] t= 231.8s  resistance  4  11.01 mph  0.704 mi   37.9 W  force  167.8
+    raw <- 11 20 00 80 d8 00 00 c0 96 0b 60 96 64 02 00 00 04
+[18:22:29] t= 233.3s  resistance  4  10.96 mph  0.708 mi   37.8 W  force  168.0
+    raw <- 11 20 00 a0 d8 00 00 40 58 11 6c 5d 68 02 00 00 04
+[18:22:30] t= 234.8s  resistance  4  10.76 mph  0.713 mi   37.2 W  force  168.0
+    raw <- 11 20 00 c0 d8 00 00 80 39 17 04 30 6c 02 00 00 04
+[18:22:32] t= 236.2s  resistance  4  10.92 mph  0.717 mi   37.6 W  force  166.5
+    raw <- 11 20 00 e0 d8 00 00 80 0a 1d b8 fc 6f 02 00 00 04
+[18:22:33] t= 237.6s  resistance  4  10.87 mph  0.721 mi   37.4 W  force  167.2
+    raw <- 11 20 00 00 d9 00 00 00 d3 22 50 c6 73 02 00 00 04
+[18:22:34] t= 239.1s  resistance  4  11.07 mph  0.726 mi   38.0 W  force  167.6
+    raw <- 11 20 00 20 d9 00 00 00 9d 28 74 90 77 02 00 00 04
+[18:22:36] t= 240.5s  resistance  4  10.93 mph  0.730 mi   37.6 W  force  167.6
+    raw <- 11 20 00 40 d9 00 00 c0 7b 2e 24 62 7b 02 00 00 04
+[18:22:37] t= 242.0s  resistance  4  10.96 mph  0.735 mi   37.7 W  force  166.6
+    raw <- 11 20 00 60 d9 00 00 80 69 34 3c 39 7f 02 00 00 04
+[18:22:39] t= 243.5s  resistance  4  10.86 mph  0.739 mi   37.2 W  force  165.8
+    raw <- 11 20 00 80 d9 00 00 40 64 3a fc 14 83 02 00 00 04
+[18:22:40] t= 245.0s  resistance  4  10.97 mph  0.744 mi   37.4 W  force  165.2
+    raw <- 11 20 00 a0 d9 00 00 00 5f 40 bc f0 86 02 00 00 04
+[18:22:42] t= 246.5s  resistance  4  10.96 mph  0.748 mi   37.2 W  force  165.2
+    raw <- 11 20 00 c0 d9 00 00 00 6c 46 f8 d2 8a 02 00 00 04
+[18:22:43] t= 248.0s  resistance  4  10.94 mph  0.753 mi   37.1 W  force  164.3
+    raw <- 11 20 00 e0 d9 00 00 80 5e 4c c4 ab 8e 02 00 00 04
+[18:22:45] t= 249.5s  resistance  4  10.74 mph  0.757 mi   36.4 W  force  165.6
+    raw <- 11 20 00 00 da 00 00 00 4c 52 c4 82 92 02 00 00 04
+[18:22:46] t= 251.0s  resistance  4  10.79 mph  0.762 mi   36.7 W  force  165.8
+    raw <- 11 20 00 20 da 00 00 c0 2a 58 74 54 96 02 00 00 04
+[18:22:48] t= 252.4s  resistance  4  10.95 mph  0.766 mi   37.4 W  force  166.6
+    raw <- 11 20 00 40 da 00 00 40 06 5e f4 24 9a 02 00 00 04
+[18:22:49] t= 253.8s  resistance  4  11.18 mph  0.771 mi   38.3 W  force  166.7
+    raw <- 11 20 00 60 da 00 00 80 e3 63 18 f6 9d 02 00 00 04
+[18:22:51] t= 255.4s  resistance  4  10.95 mph  0.775 mi   37.5 W  force  166.7
+    raw <- 11 20 00 80 da 00 00 00 bc 69 84 c5 a1 02 00 00 04
+[18:22:52] t= 256.8s  resistance  4  10.95 mph  0.780 mi   37.5 W  force  166.8
+    raw <- 11 20 00 a0 da 00 00 c0 a0 6f 5c 99 a5 02 00 00 04
+[18:22:54] t= 258.3s  resistance  4  10.78 mph  0.784 mi   36.9 W  force  166.3
+    raw <- 11 20 00 c0 da 00 00 40 89 75 90 6e a9 02 00 00 04
+[18:22:55] t= 259.8s  resistance  4  10.99 mph  0.789 mi   37.6 W  force  166.0
+    raw <- 11 20 00 e0 da 00 00 80 86 7b 34 4b ad 02 00 00 04
+[18:22:57] t= 261.2s  resistance  4  10.98 mph  0.793 mi   37.4 W  force  165.1
+    raw <- 11 20 00 00 db 00 00 00 8f 81 d8 2b b1 02 00 00 04
+[18:22:58] t= 262.8s  resistance  4  10.98 mph  0.798 mi   37.3 W  force  164.5
+    raw <- 11 20 00 20 db 00 00 40 b1 87 94 15 b5 02 00 00 04
+[18:23:00] t= 264.3s  resistance  4  10.93 mph  0.802 mi   36.9 W  force  163.3
+    raw <- 11 20 00 40 db 00 00 00 d4 8d 7c ff b8 02 00 00 04
+[18:23:01] t= 265.9s  resistance  4  10.67 mph  0.807 mi   35.9 W  force  163.3
+    raw <- 11 20 00 60 db 00 00 40 e7 93 f0 e3 bc 02 00 00 04
+[18:23:03] t= 267.4s  resistance  4  10.87 mph  0.812 mi   36.5 W  force  164.0
+    raw <- 11 20 00 80 db 00 00 00 eb 99 e4 c2 c0 02 00 00 04
+[18:23:04] t= 268.8s  resistance  4  10.97 mph  0.816 mi   37.0 W  force  164.7
+    raw <- 11 20 00 a0 db 00 00 80 ea 9f 54 a0 c4 02 00 00 04
+[18:23:06] t= 270.3s  resistance  4  11.17 mph  0.821 mi   37.8 W  force  165.0
+    raw <- 11 20 00 c0 db 00 00 80 fc a5 54 84 c8 02 00 00 04
+[18:23:07] t= 271.8s  resistance  4  11.07 mph  0.825 mi   37.5 W  force  164.1
+    raw <- 11 20 00 e0 db 00 00 40 06 ac 68 65 cc 02 00 00 04
+[18:23:09] t= 273.4s  resistance  4  10.91 mph  0.830 mi   36.9 W  force  164.4
+    raw <- 11 20 00 00 dc 00 00 00 ea b1 e4 38 d0 02 00 00 04
+[18:23:10] t= 274.9s  resistance  4  10.84 mph  0.834 mi   36.8 W  force  166.3
+    raw <- 11 20 00 20 dc 00 00 c0 cb b7 a8 0b d4 02 00 00 04
+[18:23:12] t= 276.3s  resistance  4  10.81 mph  0.839 mi   36.8 W  force  166.5
+    raw <- 11 20 00 40 dc 00 00 80 cf bd 9c ea d7 02 00 00 04
+[18:23:13] t= 277.9s  resistance  4  10.79 mph  0.843 mi   36.8 W  force  164.7
+    raw <- 11 20 00 60 dc 00 00 80 c4 c3 4c c4 db 02 00 00 04
+[18:23:15] t= 279.4s  resistance  4  10.84 mph  0.848 mi   36.9 W  force  165.5
+    raw <- 11 20 00 80 dc 00 00 80 c6 c9 a0 a2 df 02 00 00 04
+[18:23:16] t= 280.8s  resistance  4  10.92 mph  0.853 mi   37.0 W  force  164.8
+    raw <- 11 20 00 a0 dc 00 00 c0 ca cf c0 81 e3 02 00 00 04
+[18:23:18] t= 282.3s  resistance  4  11.10 mph  0.857 mi   37.7 W  force  164.8
+    raw <- 11 20 00 c0 dc 00 00 40 df d5 a4 66 e7 02 00 00 04
+[18:23:19] t= 283.8s  resistance  4  11.08 mph  0.862 mi   37.5 W  force  163.9
+    raw <- 11 20 00 e0 dc 00 00 c0 f6 db 98 4c eb 02 00 00 04
+[18:23:21] t= 285.3s  resistance  4  11.04 mph  0.866 mi   37.3 W  force  163.9
+    raw <- 11 20 00 00 dd 00 00 c0 19 e2 98 36 ef 02 00 00 04
+[18:23:22] t= 287.0s  resistance  4  10.76 mph  0.871 mi   36.2 W  force  163.3
+    raw <- 11 20 00 20 dd 00 00 80 0c e8 78 0f f3 02 00 00 04
+[18:23:24] t= 288.4s  resistance  4  10.95 mph  0.876 mi   37.0 W  force  165.5
+    raw <- 11 20 00 40 dd 00 00 40 05 ee 80 ea f6 02 00 00 04
+[18:23:25] t= 289.9s  resistance  4  10.87 mph  0.880 mi   36.8 W  force  165.3
+    raw <- 11 20 00 60 dd 00 00 40 1c f4 44 d0 fa 02 00 00 04
+[18:23:27] t= 291.5s  resistance  4  10.94 mph  0.885 mi   37.1 W  force  163.8
+    raw <- 11 20 00 80 dd 00 00 c0 1e fa c4 ae fe 02 00 00 04
+[18:23:28] t= 292.9s  resistance  4  10.97 mph  0.889 mi   37.1 W  force  164.9
+    raw <- 11 20 00 a0 dd 00 00 80 f8 ff a4 7e 02 03 00 00 04
+[18:23:30] t= 294.3s  resistance  4  10.99 mph  0.894 mi   37.3 W  force  166.8
+    raw <- 11 20 00 c0 dd 00 00 80 d6 05 0c 50 06 03 00 00 04
+[18:23:31] t= 295.8s  resistance  4  11.13 mph  0.898 mi   38.0 W  force  166.6
+    raw <- 11 20 00 e0 dd 00 00 40 f3 0b d8 37 0a 03 00 00 04
+[18:23:33] t= 297.4s  resistance  4  10.74 mph  0.903 mi   36.6 W  force  163.5
+    raw <- 11 20 00 00 de 00 00 c0 05 12 08 1c 0e 03 00 00 04
+[18:23:34] t= 299.0s  resistance  4  10.69 mph  0.907 mi   36.2 W  force  164.1
+    raw <- 11 20 00 20 de 00 00 40 fb 17 e4 f5 11 03 00 00 04
+[18:23:36] t= 300.3s  resistance  4  10.93 mph  0.912 mi   36.9 W  force  165.4
+    raw <- 05 09 01 00 00
+[18:23:42] console state -> 0 (user 1)

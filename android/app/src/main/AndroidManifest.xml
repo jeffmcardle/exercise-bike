@@ -21,6 +21,28 @@
         android:name="android.permission.ACCESS_FINE_LOCATION"
         android:maxSdkVersion="30" />
 
+    <!-- Health Connect. Write-only: this app is the source of the data and has
+         no use for anyone else's, so no READ_* permission is declared. Each of
+         these must also appear in HealthConnectSync.WRITE_PERMISSIONS —
+         requesting one at runtime that is not declared here silently fails.
+
+         Summary records only, so no WRITE_SPEED or WRITE_POWER, and no
+         WRITE_HEART_RATE because the console has no heart-rate field. See
+         RideRecords for what the hardware does and does not expose. -->
+    <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
+    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
+    <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
+
+    <!-- Package-visibility declaration for API 30-33, where Health Connect is a
+         separate app. HealthConnectClient.getSdkStatus resolves the provider
+         with PackageManager, and without this it cannot see it — so a device
+         with Health Connect installed reports PROVIDER_MISSING and the install
+         prompt loops forever. Unnecessary from API 34 (the provider moved into
+         the platform) but harmless there. -->
+    <queries>
+        <package android:name="com.google.android.apps.healthdata" />
+    </queries>
+
     <uses-feature
         android:name="android.hardware.bluetooth_le"
         android:required="true" />
@@ -56,6 +78,37 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Health Connect's privacy-policy target. Required, and failing to
+             declare it does not produce a helpful error: the provider rejects
+             the grant with INVALID_PERMISSION_RATIONALE_DECLARATION, which the
+             client library surfaces as a bare SecurityException that looks
+             exactly like a revoked permission.
+
+             Two declarations because the two eras look for different things.
+             API < 34 (Health Connect as an installed app) launches the
+             SHOW_PERMISSIONS_RATIONALE action; API 34+ (provider in the
+             platform) goes through VIEW_PERMISSION_USAGE with the
+             HEALTH_PERMISSIONS category. Keep both. -->
+        <activity
+            android:name=".health.PermissionsRationaleActivity"
+            android:exported="true"
+            android:theme="@style/Theme.OmniBike">
+            <intent-filter>
+                <action android:name="androidx.health.connect.action.SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+
+        <activity-alias
+            android:name="ViewPermissionUsageActivity"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".health.PermissionsRationaleActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
     </application>
 
 </manifest>

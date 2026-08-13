@@ -331,11 +331,16 @@ object Omni {
 /**
  * Turns successive live frames into rates.
  *
- * Timing comes from arrival time, never from the frame's sequence field -- that
- * field advances by exactly 32 per frame but implies different rates on
- * different rides, so it is a counter, not a clock. Cumulative distance and
- * energy are pure accumulator differences and carry no timing error at all;
- * instantaneous speed and power inherit BLE jitter and are smoothed.
+ * Timing comes from arrival time. The frame's `[3:7]` field advances by exactly
+ * 32 per frame and is a *revolution* counter, not a clock -- its rate is the
+ * rider's cadence, which is the only place cadence exists live.
+ *
+ * **[speedMph] and [distanceMiles] are known to be wrong** and are kept only so
+ * the screen has something to draw until the calibration ride lands. They derive
+ * from accumulator A, which hardware testing showed to be a ~1023 Hz wall clock
+ * rather than a distance counter, so they are pinned near 10.9 mph no matter how
+ * the bike is ridden. [cadenceRpm] and [powerWatts] are the two live numbers that
+ * actually measure the rider. See "Calibration constants" in CLAUDE.md.
  */
 class LiveDecoder(private val smoothFrames: Int = 3) {
 
@@ -344,9 +349,19 @@ class LiveDecoder(private val smoothFrames: Int = 3) {
         val distanceMiles: Double,
         val powerWatts: Double,
         val energyJoules: Double,
+        val cadenceRpm: Double,
         val resistance: Int,
         val elapsedSec: Double,
         val droppedFrames: Int
+    )
+
+    /** One frame's contribution to the smoothing window. */
+    private data class Tick(
+        val secs: Double,
+        val dist: Int,
+        val work: Long,
+        /** Revolutions this frame covers -- >1 when frames were dropped. */
+        val revs: Double,
     )
 
     private var prev: Omni.Event.Live? = null
@@ -355,7 +370,7 @@ class LiveDecoder(private val smoothFrames: Int = 3) {
     private var totalDist = 0L
     private var totalWork = 0L
     private var dropped = 0
-    private val recent = ArrayDeque<Triple<Double, Int, Long>>()
+    private val recent = ArrayDeque<Tick>()
 
     fun reset() {
         prev = null; elapsed = 0.0; totalDist = 0; totalWork = 0; dropped = 0
@@ -381,11 +396,15 @@ class LiveDecoder(private val smoothFrames: Int = 3) {
         totalDist += dDist
         totalWork += dWork
 
-        recent.addLast(Triple(secs, dDist, dWork))
+        // dSeq / 32 rather than a flat 1.0: a dropped frame still happened on the
+        // bike, and the console counted its revolutions. Charging them to the
+        // longer interval keeps cadence honest across a stuttering link.
+        recent.addLast(Tick(secs, dDist, dWork, dSeq / 32.0))
         while (recent.size > smoothFrames) recent.removeFirst()
-        val st = recent.sumOf { it.first }
-        val sd = recent.sumOf { it.second.toLong() }
-        val sw = recent.sumOf { it.third }
+        val st = recent.sumOf { it.secs }
+        val sd = recent.sumOf { it.dist.toLong() }
+        val sw = recent.sumOf { it.work }
+        val sr = recent.sumOf { it.revs }
 
         prev = ev; prevT = nowNanos
         return Sample(
@@ -393,6 +412,7 @@ class LiveDecoder(private val smoothFrames: Int = 3) {
             distanceMiles = totalDist * Omni.MILES_PER_COUNT,
             powerWatts = (sw / st) * Omni.JOULES_PER_COUNT,
             energyJoules = totalWork * Omni.JOULES_PER_COUNT,
+            cadenceRpm = (sr / st) * 60,
             resistance = ev.resistance,
             elapsedSec = elapsed,
             droppedFrames = dropped
