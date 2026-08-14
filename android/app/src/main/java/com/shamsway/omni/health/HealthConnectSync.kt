@@ -4,7 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
-import androidx.health.connect.client.records.DistanceRecord
+import androidx.health.connect.client.records.CyclingPedalingCadenceRecord
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.TotalCaloriesBurnedRecord
 import kotlinx.coroutines.Dispatchers
@@ -166,10 +166,13 @@ class HealthConnectSync(private val context: Context) {
         /**
          * Exactly what gets written, and nothing else.
          *
-         * Summary records only, so no `WRITE_SPEED` or `WRITE_POWER` — those
-         * would be requested for series this app no longer files. No
-         * `WRITE_HEART_RATE` either: the console has no heart-rate field. See
-         * [RideRecords] for what the hardware does and does not expose.
+         * No `WRITE_SPEED` or `WRITE_POWER`: both derive from accumulators
+         * with no stable calibration. No `WRITE_DISTANCE` either — it was
+         * dropped in v0.6 once the distance accumulator turned out to be a
+         * fixed-rate counter, and re-adding it would put fabricated mileage
+         * into a store other apps sum. No `WRITE_HEART_RATE`: the console has
+         * no heart-rate field. Cadence is the one series that earns its place.
+         * See [RideRecords] for what the hardware does and does not expose.
          *
          * Every string here must also be declared as a `<uses-permission>` in
          * the manifest — Health Connect will not grant one that is only
@@ -177,7 +180,7 @@ class HealthConnectSync(private val context: Context) {
          */
         val WRITE_PERMISSIONS: Set<String> = setOf(
             HealthPermission.getWritePermission(ExerciseSessionRecord::class),
-            HealthPermission.getWritePermission(DistanceRecord::class),
+            HealthPermission.getWritePermission(CyclingPedalingCadenceRecord::class),
             HealthPermission.getWritePermission(TotalCaloriesBurnedRecord::class),
         )
     }

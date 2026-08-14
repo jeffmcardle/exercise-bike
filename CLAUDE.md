@@ -24,12 +24,12 @@ The bike used for all verification: `NAUTILUS B618` at `80:4B:50:BD:E5:6D`.
 | `com.nautilus.omni_*.apk` | Original APK. |
 | `android/` | The Android app (Kotlin + Compose). `OmniProtocol.kt` is a port of the Python; keep the two in step. |
 | `android/…/OmniBle.kt` | GATT transport. Subscribes to **both** ACK and EVENT — the original app subscribed only to ACK, which is why it never saw live data. |
-| `android/…/ui/theme/` | `AppTheme` wrapper + Color/Type/Spacing tokens. Screens use `AppTheme.spacing.md` / `AppTheme.metrics.speed`, never a raw dp or Color. |
+| `android/…/ui/theme/` | `AppTheme` wrapper + Color/Type/Spacing tokens. Screens use `AppTheme.spacing.md` / `AppTheme.metrics.cadence`, never a raw dp or Color. |
 | `android/…/ui/RideScreen.kt` | The live UI. `RidePhase` state model, landscape + portrait layouts, animated readouts. |
 | `android/…/ui/SettingsSheet.kt` | `ModalBottomSheet`: dynamic-colour toggle, ride goal, resistance ceiling. |
-| `android/…/ui/RideChart.kt` | Live speed/power line chart (Vico). |
+| `android/…/ui/RideChart.kt` | Live cadence/power line chart (Vico). |
 | `android/…/ui/RideTrace.kt` | The rolling window it plots. Immutable, copy-on-append. |
-| `android/…/health/` | Health Connect export. `RideRecords.kt` is the record mapping, `HealthConnectSync.kt` the client plus the dedupe guarantees, `RideRecorder.kt` the per-ride scalars. |
+| `android/…/health/` | Health Connect export. `RideRecords.kt` is the record mapping, `HealthConnectSync.kt` the client plus the dedupe guarantees, `RideRecorder.kt` the per-ride scalars and the cadence series. |
 | `android/…/Energetics.kt` | The 22%-efficiency kcal estimate. Shared by the UI and the Health Connect export so the constant has one home. |
 | `omni-bike-v*.apk` | Built debug APK for sideloading. |
 
@@ -486,13 +486,27 @@ rather than a folder-naming problem. Keep the qualifier and expect the warning.
 
 ### Health Connect sync (v0.4)
 
-Finished rides are written to Health Connect as **summary records only** — a
-deliberate scope decision, not a limitation. Three records per ride:
-`ExerciseSessionRecord` (`EXERCISE_TYPE_BIKING_STATIONARY`), `DistanceRecord`,
-`TotalCaloriesBurnedRecord`. No `SpeedRecord`/`PowerRecord` time series, so no
-`WRITE_SPEED`/`WRITE_POWER` on the consent screen. Average speed is recoverable
-by any reader from distance over duration; **average power survives only as prose
-in the session `notes`**, since Health Connect has no scalar power field.
+Finished rides are written to Health Connect as `ExerciseSessionRecord`
+(`EXERCISE_TYPE_BIKING_STATIONARY`), `TotalCaloriesBurnedRecord`, and — since
+v0.6 — `CyclingPedalingCadenceRecord`. No `SpeedRecord`/`PowerRecord`, so no
+`WRITE_SPEED`/`WRITE_POWER` on the consent screen; **average power survives only
+as prose in the session `notes`**, since Health Connect has no scalar power field.
+
+**`DistanceRecord` was removed in v0.6 and must not come back.** It was built
+from the `[8:10]` accumulator, so every ride filed roughly `10.9 mph × duration`
+as though it were measured — fabricated data in a store other apps read and sum.
+Nothing is lost against Google Fit goals either: **Move Minutes and Heart Points
+both derive from the session's activity type and duration**, not from distance or
+calories. Heart Points will read as moderate (~1/min) regardless of effort, since
+intensity falls back to the activity type's MET when there is no heart rate.
+
+Cadence is the one series that earns a place, because the arrival times *are* the
+measurement rather than an interpolation over a scalar — one frame per crank
+revolution. `RideRecorder` caps the buffer at `MAX_CADENCE_SAMPLES` (6000, over
+two hours) so a forgotten connection cannot grow it without limit, and its
+`avgCadenceRpm` is **time-weighted, not the mean of the samples** — frames bunch
+up exactly where the rider sped up, so a plain mean is revolution-weighted and
+reads high.
 
 `androidx.health.connect:connect-client:1.1.0` (1.2.0-alpha05 exists; stable was
 the right call for a phone app). Write-only — no `READ_*` permission is declared.
@@ -510,10 +524,7 @@ timestamps. Writing it would mean inventing samples, so `WRITE_HEART_RATE` is no
 requested at all — an unused permission is just an extra scary line on the consent
 screen. Resistance has no Health Connect record type; it goes in the notes.
 
-**Cadence, however, is now writable.** The frame arrival rate gives real
-per-revolution timestamps, so `CyclingPedalingCadenceRecord` is a legitimate time
-series rather than invented samples. Not wired up yet — it needs
-`WRITE_CYCLING_PEDALING_CADENCE` added to the consent screen.
+Cadence *is* filed, as a real series — see above.
 
 **Verify the API against the sources jar, not from memory.** Two signatures are
 counterintuitive enough to cost a build each:
@@ -577,9 +588,17 @@ out of the Health Connect UI one at a time. Three layers, in `RideRecords` and
 - **Auto-sync must not be awaited inside `LaunchedEffect(consoleState)`.** The
   next state change cancels the effect and the in-flight insert with it, and the
   ride goes unsaved with nothing to show for it. Launch it in the screen's scope.
-- **`listOf(session, distance, calories)` needs an explicit `<Record>`.** Left to
-  infer, the three collapse to `IntervalRecord`, which is not public API, and
-  Kotlin warns that leaking it will become an error.
+- **A heterogeneous record list needs its element type pinned.** `listOf(session,
+  distance, calories)` left to infer collapses to `IntervalRecord`, which is not
+  public API, and Kotlin warns that leaking it will become an error. `build()` now
+  uses `buildList` against the declared `List<Record>` return type, which pins it
+  the same way while allowing the cadence record to be added conditionally — a
+  series record with no samples is rejected by the provider.
+- **`CyclingPedalingCadenceRecord` takes `metadata` last**, unlike
+  `ExerciseSessionRecord` where it precedes `exerciseType`. Its `Sample` is
+  `(time, revolutionsPerMinute)` and the rpm field is `@FloatRange(0..10_000)`, so
+  values are clamped before insert — one bad decode should not get the whole
+  batch rejected.
 - **`buildFeatures { buildConfig = true }`** is needed for `BuildConfig.DEBUG`
   (off by default since AGP 8). That flag is what gates the test-ride button out
   of release builds.

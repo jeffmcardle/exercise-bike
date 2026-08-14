@@ -60,7 +60,7 @@ data class HealthSyncUi(
  * one. Pair it with `sync(force = true)` to watch the `clientRecordId` dedupe
  * actually do its job rather than have the in-process memo short-circuit it.
  *
- * Numbers are in the range a real R618 ride produces — ~11 mph and ~45 W, per
+ * Numbers are in the range a real R618 ride produces — ~44 rpm and ~45 W, per
  * the captures in the parent repo — so a wrong unit conversion looks wrong
  * rather than merely unfamiliar.
  */
@@ -72,12 +72,15 @@ object DebugRide {
             startTime = start,
             endTime = end,
             zoneOffset = zone.rules.getOffset(start),
-            distanceMiles = 3.71,
             // 45 W for 20 minutes. Lands near 140 kcal after the efficiency
             // divide, which is a plausible number for a 20-minute recumbent
             // ride and an obviously wrong one if the maths breaks.
             energyJoules = 45.0 * 20 * 60,
-            peakSpeedMph = 14.8,
+            peakCadenceRpm = 63.0,
+            avgCadenceRpm = 44.0,
+            cadence = (0 until 40).map {
+                CadenceSample(start.plusSeconds(it * 30L), 40.0 + (it % 7))
+            },
         )
     }
 }

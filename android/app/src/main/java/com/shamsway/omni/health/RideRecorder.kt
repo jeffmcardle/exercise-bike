@@ -26,9 +26,15 @@ data class CompletedRide(
      * ever sync one after flying somewhere. Cheap to be explicit.
      */
     val zoneOffset: ZoneOffset,
-    val distanceMiles: Double,
     val energyJoules: Double,
-    val peakSpeedMph: Double,
+    val peakCadenceRpm: Double,
+    /** Time-weighted mean cadence over the ride. Not the mean of [cadence],
+     *  which would be revolution-weighted: the console emits one frame per
+     *  revolution, so frames bunch up exactly where the rider sped up. */
+    val avgCadenceRpm: Double,
+    /** One point per live frame, i.e. per crank revolution. The only genuine
+     *  time series the console produces. */
+    val cadence: List<CadenceSample>,
 ) {
     /**
      * Stable identity for this ride, derived only from when it started.
@@ -41,11 +47,12 @@ data class CompletedRide(
 
     val durationSeconds: Long get() = endTime.epochSecond - startTime.epochSecond
     val kilocalories: Double get() = kcalFromWork(energyJoules)
-    val avgSpeedMph: Double
-        get() = if (durationSeconds > 0) distanceMiles / (durationSeconds / 3600.0) else 0.0
     val avgPowerWatts: Double
         get() = if (durationSeconds > 0) energyJoules / durationSeconds else 0.0
 }
+
+/** A cadence reading and when it arrived. */
+data class CadenceSample(val at: Instant, val rpm: Double)
 
 /**
  * Watches the live stream and remembers just enough to file a workout.
@@ -70,9 +77,13 @@ class RideRecorder {
     private var samples = 0
     private var baselineMiles = 0.0
     private var baselineJoules = 0.0
-    private var distanceMiles = 0.0
     private var energyJoules = 0.0
-    private var peakMph = 0.0
+    private var peakRpm = 0.0
+    private val cadence = mutableListOf<CadenceSample>()
+    // Time-weighted, so a sprint does not count double just because it produced
+    // more frames.
+    private var rpmSecondsSum = 0.0
+    private var weightedSeconds = 0.0
 
     fun append(sample: LiveDecoder.Sample, at: Instant = Instant.now()) {
         if (firstAt == null) {
@@ -95,14 +106,22 @@ class RideRecorder {
             baselineMiles = sample.distanceMiles
             baselineJoules = sample.energyJoules
         }
+        val gap = lastAt?.let { (at.toEpochMilli() - it.toEpochMilli()) / 1000.0 } ?: 0.0
+        if (gap > 0) {
+            rpmSecondsSum += sample.cadenceRpm * gap
+            weightedSeconds += gap
+        }
         lastAt = at
         samples++
         // Cumulative accumulator readings, so the latest one wins rather than
         // being summed. These are pure count differences and carry no timing
         // error at all, unlike the instantaneous rates the chart draws.
-        distanceMiles = (sample.distanceMiles - baselineMiles).coerceAtLeast(0.0)
         energyJoules = (sample.energyJoules - baselineJoules).coerceAtLeast(0.0)
-        if (sample.speedMph > peakMph) peakMph = sample.speedMph
+        if (sample.cadenceRpm > peakRpm) peakRpm = sample.cadenceRpm
+        // Bounded so a forgotten connection cannot grow this without limit, and
+        // so the insert stays a sane size. 6000 revolutions is over two hours of
+        // riding; past that the series simply stops extending.
+        if (cadence.size < MAX_CADENCE_SAMPLES) cadence += CadenceSample(at, sample.cadenceRpm)
     }
 
     fun clear() {
@@ -111,9 +130,11 @@ class RideRecorder {
         samples = 0
         baselineMiles = 0.0
         baselineJoules = 0.0
-        distanceMiles = 0.0
         energyJoules = 0.0
-        peakMph = 0.0
+        peakRpm = 0.0
+        cadence.clear()
+        rpmSecondsSum = 0.0
+        weightedSeconds = 0.0
     }
 
     /**
@@ -134,14 +155,16 @@ class RideRecorder {
             startTime = start,
             endTime = end,
             zoneOffset = ZoneId.systemDefault().rules.getOffset(start),
-            distanceMiles = distanceMiles,
             energyJoules = energyJoules,
-            peakSpeedMph = peakMph,
+            peakCadenceRpm = peakRpm,
+            avgCadenceRpm = if (weightedSeconds > 0) rpmSecondsSum / weightedSeconds else 0.0,
+            cadence = cadence.toList(),
         )
     }
 
     private companion object {
         const val MIN_SAMPLES = 2
         const val MIN_DURATION_SECONDS = 10
+        const val MAX_CADENCE_SAMPLES = 6_000
     }
 }

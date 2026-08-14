@@ -26,11 +26,13 @@
          these must also appear in HealthConnectSync.WRITE_PERMISSIONS —
          requesting one at runtime that is not declared here silently fails.
 
-         Summary records only, so no WRITE_SPEED or WRITE_POWER, and no
-         WRITE_HEART_RATE because the console has no heart-rate field. See
-         RideRecords for what the hardware does and does not expose. -->
+         No WRITE_SPEED or WRITE_POWER, and no WRITE_HEART_RATE because the
+         console has no heart-rate field. WRITE_DISTANCE was removed in v0.6:
+         the distance accumulator does not measure the rider, so filing it was
+         fabricating data. See RideRecords. -->
     <uses-permission android:name="android.permission.health.WRITE_EXERCISE" />
-    <uses-permission android:name="android.permission.health.WRITE_DISTANCE" />
+    <uses-permission
+        android:name="android.permission.health.WRITE_CYCLING_PEDALING_CADENCE" />
     <uses-permission android:name="android.permission.health.WRITE_TOTAL_CALORIES_BURNED" />
 
     <!-- Package-visibility declaration for API 30-33, where Health Connect is a
