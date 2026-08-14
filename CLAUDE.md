@@ -31,7 +31,7 @@ The bike used for all verification: `NAUTILUS B618` at `80:4B:50:BD:E5:6D`.
 | `android/…/ui/RideTrace.kt` | The rolling window it plots. Immutable, copy-on-append. |
 | `android/…/health/` | Health Connect export. `RideRecords.kt` is the record mapping, `HealthConnectSync.kt` the client plus the dedupe guarantees, `RideRecorder.kt` the per-ride scalars and the cadence series. |
 | `android/…/Energetics.kt` | The 22%-efficiency kcal estimate. Shared by the UI and the Health Connect export so the constant has one home. |
-| `omni-bike-v*.apk` | Built debug APK for sideloading. |
+| `omni-bike-v*.apk` | Local debug builds, **gitignored**. Build with `./gradlew :app:assembleDebug`; do not commit them. |
 
 ## Commands
 
