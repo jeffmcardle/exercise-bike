@@ -154,10 +154,22 @@ and comes back as "checksum was not correct" rather than anything meaningful.
 | `5c7d82a0-…c51b` | notify | **live telemetry** |
 | `4e349c00-…c51b` | read | status; reads `00 00 00 00` at idle, app never touches |
 
-Plus seven characteristics present on real firmware but absent from the entire APK:
-`b8066ec0`, `d57cda20`, `a46a4a80`, `6be8f580` (notify), `5ec4e520` (read/write, reads
-`ab cd 78 56`), `7241b880` (read, 20-byte counter block that ticks even at idle),
-`ec865fc0` (write-without-response). Unexplored.
+Plus seven characteristics present on real firmware but absent from the entire APK.
+**Six of them have now been probed read-only and none carries rider data** — do not
+spend another ride on them (`captures/2026-08-13_probe_ride.log`):
+
+| UUID | Props | What it actually does |
+|---|---|---|
+| `b8066ec0` `d57cda20` `a46a4a80` `6be8f580` | notify | Accept a CCCD write, then **never fire** — silent through a full 99 s workout |
+| `5ec4e520` | read/write | **A read counter.** Byte 0 increments by exactly 1 per read (`b4 b5 b6 b7 b8` in one 0.7 s burst); `cd 78 56` is fixed. The documented "reads `ab cd 78 56`" was a snapshot of a value our own read had bumped |
+| `7241b880` | read | 20-byte latched block, refreshed ~every 150 ms. Three free-running counters — `[1:3]` ~50 Hz, `[4:8]` ~44 Hz, `[8:12]` ~5 Hz — plus constants at `[12:16]` (`0x6E3`) and `[16:20]`. **All flat to <1% across a 1.43× cadence swing** |
+| `ec865fc0` | write-without-response | Never touched. See "No write/control path" |
+
+Standard services are worth knowing too: `0x180a` gives firmware **`R04.12.004P`**,
+software `H65_R7`, model/hardware `NAUTILUS B618`, manufacturer `Nautilus, Inc.`
+
+The upshot: **there is no hidden live-speed source.** The revolution counter (cadence),
+B (work) and the resistance byte are everything the console exposes about the rider.
 
 ### Command/response framing
 
