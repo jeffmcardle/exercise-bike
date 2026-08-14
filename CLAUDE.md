@@ -401,11 +401,16 @@ it would break the dark/light theme switch.
 - Resistance is a **read-only meter, deliberately** (see "No write/control path"). Live
   kcal is estimated from the work accumulator at ~22% efficiency and labelled with an
   asterisk; the console has no live calorie field.
-- `StatRow` is four tiles: RPM, WATTS, MILES, KCAL*. Cadence gets its own
-  `MetricColors.cadence` role — Violet in the static palettes, collapsed onto
-  `secondary` under dynamic colour, since the wallpaper has no fourth accent to give.
-  **RPM and WATTS are the two tiles that currently measure the rider**; MPH and MILES
-  are placeholders until `MILES_PER_COUNT` is replaced.
+- **The hero readout is RPM, and MPH appears nowhere on the live screen.** Neither does
+  MILES. Both derive from accumulator A, so both were constants dressed as measurements;
+  showing a number that cannot move is worse than showing nothing. `StatRow` is three
+  tiles — AVG RPM, WATTS, KCAL* — and the summary card is AVG RPM (hero) / PEAK RPM /
+  AVG W / KCAL*. Cadence gets its own `MetricColors.cadence` role, Violet in the static
+  palettes and collapsed onto `secondary` under dynamic colour, since the wallpaper has
+  no fourth accent to give.
+- `LiveDecoder.Sample` still carries `speedMph` and `distanceMiles`. They are unused by
+  the UI and documented as known-wrong; they stay only because the Health Connect export
+  has not been rethought yet.
 - Screenshot right after `adb install` catches the system "Updating…" dialog — wait for
   package optimisation first.
 
@@ -426,8 +431,10 @@ so Compose sees a genuinely new object and `LaunchedEffect(trace)` is all the ch
 detection the chart needs. `MainActivity` owns it and clears it on the same three paths
 that call `decoder.reset()`.
 
-A cadence series **is** possible — the frame arrival rate carries it — but the chart is
-still speed + power only. Adding it means a third y-axis or a second chart; not done yet.
+The chart plots **cadence and power** as of v0.6. It plotted speed until then, which
+drew a flat line at ~10.9 on every ride — the bug in visual form, sitting on screen for
+three versions without anyone reading it as one. Independent y-axes still, for the same
+reason: 40-90 rpm against a 0-300 W range.
 
 Two layers on independent y-axes (speed → start, power → end). A shared axis would flatten
 the 0-25 mph trace against a 0-300 W range.

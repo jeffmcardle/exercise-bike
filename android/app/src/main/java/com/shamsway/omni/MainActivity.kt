@@ -82,7 +82,7 @@ class MainActivity : ComponentActivity() {
             // through the UI layer.
             val handles = remember { mutableMapOf<String, BluetoothDevice>() }
             var granted by remember { mutableStateOf(false) }
-            var peakMph by remember { mutableStateOf(0.0) }
+            var peakRpm by remember { mutableStateOf(0.0) }
             var summary by remember { mutableStateOf<RideSummary?>(null) }
             var prevConsole by remember { mutableStateOf<Int?>(null) }
             var showSettings by remember { mutableStateOf(false) }
@@ -118,7 +118,7 @@ class MainActivity : ComponentActivity() {
                         sample = it
                         trace = trace.plus(it)
                         recorder.append(it)
-                        if (it.speedMph > peakMph) peakMph = it.speedMph
+                        if (it.cadenceRpm > peakRpm) peakRpm = it.cadenceRpm
                     }
                 }
                 ble.onDeviceFound = { dev, rssi, label ->
@@ -144,12 +144,11 @@ class MainActivity : ComponentActivity() {
                 val s = sample
                 if (prevConsole == 1 && consoleState == 0 && s != null && s.elapsedSec > 0) {
                     summary = RideSummary(
-                        distanceMiles = s.distanceMiles,
                         elapsedSec = s.elapsedSec,
-                        avgSpeedMph = s.distanceMiles / (s.elapsedSec / 3600.0),
+                        avgCadenceRpm = s.avgCadenceRpm,
                         avgPowerWatts = s.energyJoules / s.elapsedSec,
                         energyJoules = s.energyJoules,
-                        peakSpeedMph = peakMph,
+                        peakCadenceRpm = peakRpm,
                         droppedFrames = s.droppedFrames,
                     )
 
@@ -213,7 +212,7 @@ class MainActivity : ComponentActivity() {
                         scope.launch {
                             decoder.reset()
                             recorder.clear()
-                            peakMph = 0.0
+                            peakRpm = 0.0
                             sample = null
                             trace = RideTrace.EMPTY
                             handles[address]?.let { dev -> ble.connect(dev) }
@@ -225,13 +224,13 @@ class MainActivity : ComponentActivity() {
                         recorder.clear()
                         sample = null
                         trace = RideTrace.EMPTY
-                        peakMph = 0.0
+                        peakRpm = 0.0
                     },
                     onDismissSummary = {
                         summary = null
                         sample = null
                         trace = RideTrace.EMPTY
-                        peakMph = 0.0
+                        peakRpm = 0.0
                         decoder.reset()
                         recorder.clear()
                         // syncNote is cleared with the card it was drawn on;

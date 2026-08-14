@@ -32,7 +32,7 @@ data class RideTrace(
      * is what makes the pinned step honest.
      */
     val seconds: List<Int> = emptyList(),
-    val speedMph: List<Float> = emptyList(),
+    val cadenceRpm: List<Float> = emptyList(),
     val powerWatts: List<Float> = emptyList(),
 ) {
     val size: Int get() = seconds.size
@@ -57,7 +57,7 @@ data class RideTrace(
 
         return RideTrace(
             seconds = seconds.subList(from, seconds.size) + x,
-            speedMph = speedMph.subList(from, speedMph.size) + sample.speedMph.toFloat(),
+            cadenceRpm = cadenceRpm.subList(from, cadenceRpm.size) + sample.cadenceRpm.toFloat(),
             powerWatts = powerWatts.subList(from, powerWatts.size) + sample.powerWatts.toFloat(),
         )
     }

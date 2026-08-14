@@ -350,6 +350,9 @@ class LiveDecoder(private val smoothFrames: Int = 3) {
         val powerWatts: Double,
         val energyJoules: Double,
         val cadenceRpm: Double,
+        /** Revolutions since reset over elapsed time -- no smoothing window,
+         *  so it settles rather than chasing the last few frames. */
+        val avgCadenceRpm: Double,
         val resistance: Int,
         val elapsedSec: Double,
         val droppedFrames: Int
@@ -369,11 +372,13 @@ class LiveDecoder(private val smoothFrames: Int = 3) {
     private var elapsed = 0.0
     private var totalDist = 0L
     private var totalWork = 0L
+    private var totalRevs = 0.0
     private var dropped = 0
     private val recent = ArrayDeque<Tick>()
 
     fun reset() {
         prev = null; elapsed = 0.0; totalDist = 0; totalWork = 0; dropped = 0
+        totalRevs = 0.0
         recent.clear()
     }
 
@@ -395,6 +400,7 @@ class LiveDecoder(private val smoothFrames: Int = 3) {
         elapsed += secs
         totalDist += dDist
         totalWork += dWork
+        totalRevs += dSeq / 32.0
 
         // dSeq / 32 rather than a flat 1.0: a dropped frame still happened on the
         // bike, and the console counted its revolutions. Charging them to the
@@ -413,6 +419,7 @@ class LiveDecoder(private val smoothFrames: Int = 3) {
             powerWatts = (sw / st) * Omni.JOULES_PER_COUNT,
             energyJoules = totalWork * Omni.JOULES_PER_COUNT,
             cadenceRpm = (sr / st) * 60,
+            avgCadenceRpm = if (elapsed > 0) totalRevs / elapsed * 60 else 0.0,
             resistance = ev.resistance,
             elapsedSec = elapsed,
             droppedFrames = dropped

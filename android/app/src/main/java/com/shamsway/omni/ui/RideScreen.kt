@@ -102,12 +102,11 @@ data class DiscoveredBike(
  *  commits record 0 only on "End Workout", so a synced record is not readable
  *  at the instant we want to draw this. */
 data class RideSummary(
-    val distanceMiles: Double,
     val elapsedSec: Double,
-    val avgSpeedMph: Double,
+    val avgCadenceRpm: Double,
     val avgPowerWatts: Double,
     val energyJoules: Double,
-    val peakSpeedMph: Double,
+    val peakCadenceRpm: Double,
     val droppedFrames: Int,
 )
 
@@ -275,10 +274,10 @@ private fun RidingContent(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 HeroMetric(
-                    value = sample.speedMph.toFloat(),
-                    decimals = 1,
-                    unit = "MPH",
-                    color = AppTheme.metrics.speed,
+                    value = sample.cadenceRpm.toFloat(),
+                    decimals = 0,
+                    unit = "RPM",
+                    color = AppTheme.metrics.cadence,
                 )
                 DroppedFrameNotice(sample.droppedFrames, s.md)
                 Spacer(Modifier.height(s.md))
@@ -322,10 +321,10 @@ private fun RidingContent(
         ) {
             Spacer(Modifier.height(s.sm))
             HeroMetric(
-                value = sample.speedMph.toFloat(),
-                decimals = 1,
-                unit = "MPH",
-                color = AppTheme.metrics.speed,
+                value = sample.cadenceRpm.toFloat(),
+                decimals = 0,
+                unit = "RPM",
+                color = AppTheme.metrics.cadence,
             )
             Spacer(Modifier.height(s.xl))
             Row(
@@ -363,9 +362,8 @@ private fun StatRow(sample: LiveDecoder.Sample, compact: Boolean) {
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm),
     ) {
-        StatTile("RPM", sample.cadenceRpm.toFloat(), 0, AppTheme.metrics.cadence, compact, Modifier.weight(1f))
+        StatTile("AVG RPM", sample.avgCadenceRpm.toFloat(), 0, AppTheme.metrics.cadence, compact, Modifier.weight(1f))
         StatTile("WATTS", sample.powerWatts.toFloat(), 0, AppTheme.metrics.power, compact, Modifier.weight(1f))
-        StatTile("MILES", sample.distanceMiles.toFloat(), 2, AppTheme.metrics.distance, compact, Modifier.weight(1f))
         StatTile(
             "KCAL*",
             kcalFromWork(sample.energyJoules).toFloat(),
@@ -837,10 +835,10 @@ private fun SummaryContent(
     val hero = @Composable {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             HeroMetric(
-                value = stats.distanceMiles.toFloat(),
-                decimals = 2,
-                unit = "MILES",
-                color = AppTheme.metrics.distance,
+                value = stats.avgCadenceRpm.toFloat(),
+                decimals = 0,
+                unit = "AVG RPM",
+                color = AppTheme.metrics.cadence,
             )
             Spacer(Modifier.height(s.sm))
             Text(
@@ -853,12 +851,11 @@ private fun SummaryContent(
     val tiles = @Composable {
         Column {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(s.sm)) {
-                StatTile("AVG MPH", stats.avgSpeedMph.toFloat(), 1, AppTheme.metrics.speed, wide, Modifier.weight(1f))
+                StatTile("PEAK RPM", stats.peakCadenceRpm.toFloat(), 0, AppTheme.metrics.cadence, wide, Modifier.weight(1f))
                 StatTile("AVG W", stats.avgPowerWatts.toFloat(), 0, AppTheme.metrics.power, wide, Modifier.weight(1f))
             }
             Spacer(Modifier.height(s.sm))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(s.sm)) {
-                StatTile("PEAK MPH", stats.peakSpeedMph.toFloat(), 1, AppTheme.metrics.speed, wide, Modifier.weight(1f))
                 StatTile(
                     "KCAL*",
                     kcalFromWork(stats.energyJoules).toFloat(),
@@ -948,28 +945,28 @@ private val sampleRiding = LiveDecoder.Sample(
     powerWatts = 44.7,
     energyJoules = 61_500.0,
     cadenceRpm = 47.0,
+    avgCadenceRpm = 44.0,
     resistance = 4,
     elapsedSec = 724.0,
     droppedFrames = 0,
 )
 
 /** ~4 minutes of a ride, ending where [sampleRiding] picks up: a warm-up
- *  ramp, then a steady effort with power noisier than speed. */
+ *  ramp, then a steady effort with power noisier than cadence. */
 private val sampleTrace = (484..724 step 2).toList().let { seconds ->
     RideTrace(
         seconds = seconds,
-        speedMph = seconds.map { 9.4f + (it - 484) / 160f + (it % 7) * 0.09f },
+        cadenceRpm = seconds.map { 40f + (it - 484) / 12f + (it % 7) * 0.5f },
         powerWatts = seconds.map { 28f + (it - 484) / 14f + (it % 11) * 1.4f },
     )
 }
 
 private val sampleSummary = RideSummary(
-    distanceMiles = 1.42,
     elapsedSec = 1_284.0,
-    avgSpeedMph = 11.4,
+    avgCadenceRpm = 44.0,
     avgPowerWatts = 43.9,
     energyJoules = 122_800.0,
-    peakSpeedMph = 14.2,
+    peakCadenceRpm = 63.0,
     droppedFrames = 0,
 )
 
