@@ -48,7 +48,7 @@ fun AppTheme(
 
     val metrics = remember(useDynamic, darkTheme, colorScheme) {
         when {
-            useDynamic -> colorScheme.metricColorsFromScheme()
+            useDynamic -> colorScheme.metricColorsFromScheme(darkTheme)
             darkTheme -> OmniDarkMetrics
             else -> OmniLightMetrics
         }

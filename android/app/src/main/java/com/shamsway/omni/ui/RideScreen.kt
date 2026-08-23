@@ -149,6 +149,14 @@ fun RideScreen(
     /** Top of the console's resistance scale. Every capture to date is level 4,
      *  so the ceiling is unverified — 20 is the R618's published range. */
     maxResistance: Int = 20,
+    /** Live heart rate from the paired BLE broadcast; null = no reading. Like
+     *  [trace], hoisted rather than folded into [RidePhase] — it updates about
+     *  once a second and would churn the phase value. */
+    bpm: Int? = null,
+    /** A heart-rate device is paired (whether or not it is in range). Gates
+     *  the zone bar: an unpaired user should not see a dead HR readout. */
+    hrPaired: Boolean = false,
+    hrZones: HrZoneConfig = HrZoneConfig(),
     /** Outcome of the Health Connect save for the ride being summarised. Shown
      *  on the summary card only, and only once there is something to say —
      *  auto-sync happens without a tap, so it needs somewhere to report. */
@@ -224,6 +232,9 @@ fun RideScreen(
                         trace = trace,
                         goalSeconds = goalSeconds,
                         maxResistance = maxResistance,
+                        bpm = bpm,
+                        hrPaired = hrPaired,
+                        hrZones = hrZones,
                         wide = wide,
                     )
                     is RidePhase.Summary ->
@@ -254,6 +265,9 @@ private fun RidingContent(
     trace: RideTrace,
     goalSeconds: Int,
     maxResistance: Int,
+    bpm: Int?,
+    hrPaired: Boolean,
+    hrZones: HrZoneConfig,
     wide: Boolean,
 ) {
     val s = AppTheme.spacing
@@ -307,6 +321,15 @@ private fun RidingContent(
                     )
                 }
                 Spacer(Modifier.height(s.sm))
+                if (hrPaired) {
+                    HrZoneBar(
+                        bpm = bpm,
+                        zones = hrZones,
+                        compact = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(s.sm))
+                }
                 StatRow(sample, compact = true)
                 Spacer(Modifier.height(s.xs))
                 KcalFootnote()
@@ -326,7 +349,16 @@ private fun RidingContent(
                 unit = "RPM",
                 color = AppTheme.metrics.cadence,
             )
-            Spacer(Modifier.height(s.xl))
+            Spacer(Modifier.height(if (hrPaired) s.md else s.xl))
+            if (hrPaired) {
+                HrZoneBar(
+                    bpm = bpm,
+                    zones = hrZones,
+                    compact = false,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(s.md))
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(s.md),
@@ -952,14 +984,20 @@ private val sampleRiding = LiveDecoder.Sample(
 )
 
 /** ~4 minutes of a ride, ending where [sampleRiding] picks up: a warm-up
- *  ramp, then a steady effort with power noisier than cadence. */
-private val sampleTrace = (484..724 step 2).toList().let { seconds ->
+ *  ramp, then a steady effort with power noisier than cadence. No heart rate —
+ *  this trace is what proves the watchless chart fallback still draws RPM. */
+private val sampleTraceNoHr = (484..724 step 2).toList().let { seconds ->
     RideTrace(
         seconds = seconds,
         cadenceRpm = seconds.map { 40f + (it - 484) / 12f + (it % 7) * 0.5f },
         powerWatts = seconds.map { 28f + (it - 484) / 14f + (it % 11) * 1.4f },
     )
 }
+
+/** Same ride with a watch along: HR climbing out of Moderate toward Vigorous. */
+private val sampleTrace = sampleTraceNoHr.copy(
+    heartRateBpm = sampleTraceNoHr.seconds.map { 112f + (it - 484) / 9f + (it % 5) * 0.9f },
+)
 
 private val sampleSummary = RideSummary(
     elapsedSec = 1_284.0,
@@ -974,13 +1012,33 @@ private val sampleSummary = RideSummary(
 @Preview(name = "Riding – landscape", widthDp = 952, heightDp = 427)
 @Composable
 private fun PreviewRidingLandscape() {
-    AppThemePreview { RideScreen(RidePhase.Riding(sampleRiding), sampleTrace) }
+    AppThemePreview {
+        RideScreen(
+            RidePhase.Riding(sampleRiding),
+            sampleTrace,
+            bpm = 138,
+            hrPaired = true,
+        )
+    }
 }
 
 @Preview(name = "Riding – landscape light", widthDp = 952, heightDp = 427)
 @Composable
 private fun PreviewRidingLandscapeLight() {
-    AppThemePreview(dark = false) { RideScreen(RidePhase.Riding(sampleRiding), sampleTrace) }
+    AppThemePreview(dark = false) {
+        RideScreen(
+            RidePhase.Riding(sampleRiding),
+            sampleTrace,
+            bpm = 138,
+            hrPaired = true,
+        )
+    }
+}
+
+@Preview(name = "Riding – landscape, no watch", widthDp = 952, heightDp = 427)
+@Composable
+private fun PreviewRidingLandscapeNoHr() {
+    AppThemePreview { RideScreen(RidePhase.Riding(sampleRiding), sampleTraceNoHr) }
 }
 
 @Preview(name = "Summary – landscape", widthDp = 952, heightDp = 427)
@@ -1022,7 +1080,14 @@ private fun PreviewReadyLandscape() {
 @Preview(name = "Riding – portrait", widthDp = 427, heightDp = 952)
 @Composable
 private fun PreviewRidingPortrait() {
-    AppThemePreview { RideScreen(RidePhase.Riding(sampleRiding), sampleTrace) }
+    AppThemePreview {
+        RideScreen(
+            RidePhase.Riding(sampleRiding),
+            sampleTrace,
+            bpm = 138,
+            hrPaired = true,
+        )
+    }
 }
 
 @Composable

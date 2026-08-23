@@ -31,12 +31,17 @@ import com.shamsway.omni.health.RideRecorder
 import com.shamsway.omni.health.rememberHealthPermissionState
 import com.shamsway.omni.health.userMessage
 import com.shamsway.omni.ui.DiscoveredBike
+import com.shamsway.omni.ui.HrUi
+import com.shamsway.omni.ui.HrZoneConfig
 import com.shamsway.omni.ui.RidePhase
 import com.shamsway.omni.ui.RideScreen
 import com.shamsway.omni.ui.RideSummary
 import com.shamsway.omni.ui.RideTrace
 import com.shamsway.omni.ui.SettingsSheet
 import com.shamsway.omni.ui.theme.AppTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -49,6 +54,11 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private lateinit var ble: OmniBle
+
+    /** Second, independent GATT connection — the standard heart-rate profile
+     *  from a paired watch or strap. The console's one-central-at-a-time limit
+     *  is its own; the phone holds both links happily. */
+    private lateinit var hrBle: HrBle
     private val decoder = LiveDecoder()
 
     /** Second consumer of the decoded stream, alongside the chart's RideTrace.
@@ -69,6 +79,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         ble = OmniBle(this)
+        hrBle = HrBle(this)
 
         setContent {
             var sample by remember { mutableStateOf<LiveDecoder.Sample?>(null) }
@@ -91,6 +102,33 @@ class MainActivity : ComponentActivity() {
             var goalMinutes by rememberSaveable { mutableStateOf(30) }
             var maxResistance by rememberSaveable { mutableStateOf(20) }
 
+            // Heart rate. Pairing and zone boundaries live in SharedPreferences
+            // (HrSettings) — losing the pairing on a cold start would silently
+            // drop HR from every ride, and resetting the boundaries would move
+            // every zone. Neither is a cosmetic reset.
+            var hrSavedName by remember { mutableStateOf(HrSettings.savedName(this)) }
+            var hrSavedAddress by remember { mutableStateOf(HrSettings.savedAddress(this)) }
+            var hrZones by remember {
+                mutableStateOf(
+                    HrZoneConfig(
+                        moderate = HrSettings.zoneModerate(this),
+                        vigorous = HrSettings.zoneVigorous(this),
+                        peak = HrSettings.zonePeak(this),
+                    )
+                )
+            }
+            var hrDevices by remember { mutableStateOf<List<DiscoveredBike>>(emptyList()) }
+            val hrHandles = remember { mutableMapOf<String, BluetoothDevice>() }
+            val hrState by hrBle.state.collectAsState()
+            val hrBpm by hrBle.bpm.collectAsState()
+
+            // Debug-only demo ride: synthetic frames through the real decoder,
+            // because an emulator has no Bluetooth and a UI tweak should not
+            // cost a real workout to look at. See DemoScript.
+            var demoActive by remember { mutableStateOf(false) }
+            var demoBpm by remember { mutableStateOf<Int?>(null) }
+            var demoJob by remember { mutableStateOf<Job?>(null) }
+
             // Health Connect. The toggle is read from SharedPreferences rather
             // than rememberSaveable — see HealthSyncSettings for why this one
             // has to outlive the process and the others do not.
@@ -112,14 +150,28 @@ class MainActivity : ComponentActivity() {
                 ActivityResultContracts.RequestMultiplePermissions()
             ) { result -> granted = result.values.all { it } }
 
-            LaunchedEffect(Unit) {
-                ble.onLive = { ev ->
+            // One handler for live frames from either source — the console's
+            // notifications or the demo script — so the demo exercises exactly
+            // the production path. bpmNow is the heart rate stamped on the
+            // trace point.
+            val handleLive = remember {
+                { ev: Omni.Event.Live, bpmNow: Int? ->
                     decoder.update(ev)?.let {
                         sample = it
-                        trace = trace.plus(it)
+                        trace = trace.plus(it, bpmNow)
                         recorder.append(it)
                         if (it.cadenceRpm > peakRpm) peakRpm = it.cadenceRpm
                     }
+                    Unit
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                ble.onLive = { ev ->
+                    // Reading the flow directly rather than the composable's
+                    // collected state — this callback runs on a binder thread,
+                    // outside composition.
+                    handleLive(ev, hrBle.bpm.value)
                 }
                 ble.onDeviceFound = { dev, rssi, label ->
                     if (devices.none { it.address == dev.address }) {
@@ -133,7 +185,29 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                hrBle.onDeviceFound = { dev, rssi ->
+                    if (hrDevices.none { it.address == dev.address }) {
+                        val name = try { dev.name } catch (e: SecurityException) { null }
+                        hrHandles[dev.address] = dev
+                        hrDevices = hrDevices + DiscoveredBike(
+                            address = dev.address,
+                            name = name ?: "(unnamed)",
+                            label = null,
+                            rssi = rssi,
+                        )
+                    }
+                }
                 permLauncher.launch(requiredPermissions())
+            }
+
+            // A paired watch reconnects by address, no scan — but only once
+            // BLUETOOTH_CONNECT is actually granted, hence keying on that
+            // rather than running at startup.
+            LaunchedEffect(granted) {
+                val address = hrSavedAddress
+                if (granted && address != null && hrState == HrBle.State.IDLE) {
+                    hrBle.reconnect(address)
+                }
             }
 
             // The console commits its stored record only on "End Workout", so
@@ -176,11 +250,96 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                // The HR link follows the ride, not the app. A subscribed HR
+                // client keeps the watch's optical sensor at continuous
+                // workout-grade sampling — the documented battery cost of
+                // heart-rate sharing — so drop the link the moment the ride
+                // ends (the phone left in the cradle with the app open must
+                // not keep the watch's LEDs burning), and bring it back on
+                // the next workout-start edge for back-to-back rides. The
+                // launch-time connect still covers the pre-ride readout.
+                if (prevConsole == 1 && consoleState == 0) {
+                    hrBle.disconnect()
+                } else if (prevConsole != 1 && consoleState == 1) {
+                    hrSavedAddress?.let { addr ->
+                        val st = hrBle.state.value
+                        if (st != HrBle.State.CONNECTED && st != HrBle.State.CONNECTING) {
+                            hrBle.reconnect(addr)
+                        }
+                    }
+                }
                 prevConsole = consoleState
+            }
+
+            fun stopDemoRide(showSummary: Boolean) {
+                demoJob?.cancel()
+                demoJob = null
+                demoActive = false
+                demoBpm = null
+                // A demo ride must never reach Health Connect: the recorder is
+                // emptied, never completed, so there is nothing to sync.
+                recorder.clear()
+                val s = sample
+                if (showSummary && s != null && s.elapsedSec > 0) {
+                    summary = RideSummary(
+                        elapsedSec = s.elapsedSec,
+                        avgCadenceRpm = s.avgCadenceRpm,
+                        avgPowerWatts = s.energyJoules / s.elapsedSec,
+                        energyJoules = s.energyJoules,
+                        peakCadenceRpm = peakRpm,
+                        droppedFrames = s.droppedFrames,
+                    )
+                }
+            }
+
+            fun startDemoRide() {
+                if (demoActive) return
+                // The demo replaces any real session outright.
+                ble.disconnect()
+                decoder.reset()
+                recorder.clear()
+                sample = null
+                trace = RideTrace.EMPTY
+                peakRpm = 0.0
+                summary = null
+                demoActive = true
+                demoJob = scope.launch {
+                    var seq = 0L
+                    var dist = 0L
+                    var work = 0L
+                    var t = 0.0
+                    while (isActive) {
+                        val target = DemoScript.at(t)
+                        // One frame per revolution, like the console — the
+                        // emission interval IS the cadence, and the decoder
+                        // times arrivals, so delay() is the whole simulation.
+                        val dt = 60.0 / target.rpm
+                        seq += 32
+                        dist += (1023.0 * dt).toLong() // A: the ~1023 Hz clock
+                        work += (target.watts * dt / Omni.JOULES_PER_COUNT).toLong()
+                        demoBpm = target.bpm
+                        handleLive(
+                            Omni.Event.Live(
+                                seq = seq,
+                                distAcc = (dist and 0xFFFF).toInt(),
+                                workAcc = work,
+                                resistance = target.resistance,
+                            ),
+                            target.bpm,
+                        )
+                        t += dt
+                        delay((dt * 1000).toLong())
+                    }
+                }
             }
 
             val phase: RidePhase = when {
                 summary != null -> RidePhase.Summary(summary!!)
+                demoActive && sample != null -> RidePhase.Riding(sample!!)
+                // The decoder needs two frames to produce its first sample —
+                // a couple of seconds at warm-up cadence.
+                demoActive -> RidePhase.Connecting("Starting demo ride…")
                 state == OmniBle.State.CONNECTED && sample != null ->
                     RidePhase.Riding(sample!!)
                 state == OmniBle.State.CONNECTED ->
@@ -203,12 +362,16 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier,
                     goalSeconds = goalMinutes * 60,
                     maxResistance = maxResistance,
+                    bpm = demoBpm ?: hrBpm,
+                    hrPaired = hrSavedAddress != null || demoActive,
+                    hrZones = hrZones,
                     healthSyncNote = syncNote,
                     onScan = {
                         devices = emptyList()
                         if (granted) ble.startScan() else permLauncher.launch(requiredPermissions())
                     },
                     onConnect = { address ->
+                        stopDemoRide(showSummary = false)
                         scope.launch {
                             decoder.reset()
                             recorder.clear()
@@ -219,6 +382,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDisconnect = {
+                        stopDemoRide(showSummary = false)
                         ble.disconnect()
                         decoder.reset()
                         recorder.clear()
@@ -256,9 +420,56 @@ class MainActivity : ComponentActivity() {
                             note = syncNote,
                             showDebugTools = BuildConfig.DEBUG,
                         ),
+                        demoRideActive = demoActive,
+                        onToggleDemoRide = {
+                            if (demoActive) stopDemoRide(showSummary = true)
+                            else startDemoRide()
+                        },
+                        hr = HrUi(
+                            savedName = hrSavedName,
+                            connected = hrState == HrBle.State.CONNECTED,
+                            bpm = hrBpm,
+                            scanning = hrState == HrBle.State.SCANNING,
+                            devices = hrDevices,
+                            zones = hrZones,
+                        ),
                         onDynamicColorChange = { dynamicColor = it },
                         onGoalMinutesChange = { goalMinutes = it },
                         onMaxResistanceChange = { maxResistance = it },
+                        onHrScan = {
+                            hrDevices = emptyList()
+                            if (granted) hrBle.startScan()
+                            else permLauncher.launch(requiredPermissions())
+                        },
+                        onHrConnect = { address ->
+                            hrHandles[address]?.let { dev ->
+                                // Saved on tap rather than on CONNECTED: if the
+                                // connect fizzles the name still shows with
+                                // "not connected" and Forget recovers — better
+                                // than a pairing that silently didn't take.
+                                val name = hrDevices
+                                    .firstOrNull { it.address == address }?.name
+                                    ?: "(unnamed)"
+                                HrSettings.save(this@MainActivity, address, name)
+                                hrSavedAddress = address
+                                hrSavedName = name
+                                hrBle.connect(dev)
+                            }
+                        },
+                        onHrReconnect = {
+                            hrSavedAddress?.let { hrBle.reconnect(it) }
+                        },
+                        onHrForget = {
+                            hrBle.disconnect()
+                            HrSettings.forget(this@MainActivity)
+                            hrSavedAddress = null
+                            hrSavedName = null
+                            hrDevices = emptyList()
+                        },
+                        onHrZonesChange = { z ->
+                            hrZones = z
+                            HrSettings.setZones(this@MainActivity, z.moderate, z.vigorous, z.peak)
+                        },
                         onHealthSyncEnabledChange = { on ->
                             syncEnabled = on
                             HealthSyncSettings.setEnabled(this@MainActivity, on)
@@ -310,5 +521,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         ble.disconnect()
+        hrBle.disconnect()
     }
 }

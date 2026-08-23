@@ -32,6 +32,28 @@ private val Muted = Color(0xFF7A8896)
 private val Paper = Color(0xFFF7F9FB)
 private val PaperElevated = Color(0xFFFFFFFF)
 
+private val Rose = Color(0xFFF06292)      // heart rate; red is the convention
+private val RoseDeep = Color(0xFFAD1457)
+
+// Heart-rate zone ramp — Fitbit's four zones (Light, Moderate, Vigorous,
+// Peak), which is where the boundaries the user configures come from too.
+// Semantic — cool to hot is how every fitness product on earth draws
+// intensity — so these do NOT follow the wallpaper under dynamic colour,
+// only the light/dark switch. The light set is darker versions of the same
+// hues so the segments still register against Paper.
+private val HrZonesDark = listOf(
+    Color(0xFF42A5F5), // Light
+    Color(0xFF66BB6A), // Moderate
+    Color(0xFFFFA726), // Vigorous
+    Color(0xFFEF5350), // Peak
+)
+private val HrZonesLight = listOf(
+    Color(0xFF1E88E5),
+    Color(0xFF43A047),
+    Color(0xFFFB8C00),
+    Color(0xFFE53935),
+)
+
 internal val OmniDarkColors: ColorScheme = darkColorScheme(
     primary = Cyan,
     onPrimary = Color(0xFF00363D),
@@ -109,6 +131,11 @@ data class MetricColors(
     val distance: Color,
     val energy: Color,
     val cadence: Color,
+    /** Heart rate, from a paired BLE broadcast (not the console — it has none). */
+    val heartRate: Color,
+    /** Zone bar segments — Light, Moderate, Vigorous, Peak. Fixed intensity
+     *  ramp; see HrZonesDark. */
+    val hrZones: List<Color>,
     /** Console is actively sending frames. */
     val live: Color,
     /** Deemphasised labels, units, placeholder dashes. */
@@ -122,7 +149,7 @@ data class MetricColors(
  * and inventing a fourth from thin air is what makes Material You apps look
  * broken.
  */
-internal fun ColorScheme.metricColorsFromScheme(): MetricColors = MetricColors(
+internal fun ColorScheme.metricColorsFromScheme(darkTheme: Boolean): MetricColors = MetricColors(
     speed = primary,
     power = tertiary,
     resistance = secondary,
@@ -130,6 +157,10 @@ internal fun ColorScheme.metricColorsFromScheme(): MetricColors = MetricColors(
     energy = secondary,
     // Shares secondary rather than reaching for a fourth accent -- see above.
     cadence = secondary,
+    // The error role is the only scheme slot that stays red-toned no matter
+    // what the wallpaper is, and red is what heart rate reads as.
+    heartRate = error,
+    hrZones = if (darkTheme) HrZonesDark else HrZonesLight,
     live = tertiary,
     muted = onSurfaceVariant,
 )
@@ -141,6 +172,8 @@ internal val OmniDarkMetrics = MetricColors(
     distance = Cyan,
     energy = Amber,
     cadence = Violet,
+    heartRate = Rose,
+    hrZones = HrZonesDark,
     live = Green,
     muted = Muted,
 )
@@ -152,6 +185,8 @@ internal val OmniLightMetrics = MetricColors(
     distance = Color(0xFF00697A),
     energy = Color(0xFF8A6400),
     cadence = Color(0xFF5A3FA8),
+    heartRate = RoseDeep,
+    hrZones = HrZonesLight,
     live = Color(0xFF2A6B2E),
     muted = Color(0xFF5B646D),
 )
