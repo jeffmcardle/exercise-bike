@@ -13,9 +13,9 @@ import kotlin.math.sin
  * mock. Cadence falls out of the emission interval (one frame per revolution,
  * like the console), power out of the work-accumulator delta.
  *
- * Four-minute loop — warm-up, steady effort, sprint, recovery — so the
- * five-minute chart window always holds varied data, and the HR targets sweep
- * through all four Fitbit zones. A little sine wobble keeps it looking like a
+ * Four-minute loop — warm-up, steady effort, sprint, recovery — so a short
+ * demo already holds varied data, and the HR targets sweep through all four
+ * Fitbit zones. A little sine wobble keeps it looking like a
  * human rather than a metronome. Deterministic on purpose: the same second of
  * the script always looks the same, which is what you want when comparing two
  * UI tweaks.

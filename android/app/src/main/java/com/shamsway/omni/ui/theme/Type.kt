@@ -51,6 +51,16 @@ data class MetricTypography(
         fontFamily = FontFamily.Monospace,
         fontFeatureSettings = "tnum",
     ),
+    /** The heart-rate readout under the zone meter in landscape: bigger than a
+     *  tile value, smaller than the card values, so it reads as the number the
+     *  meter above it is pointing at. */
+    val readout: TextStyle = TextStyle(
+        fontSize = 36.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Monospace,
+        fontFeatureSettings = "tnum",
+    ),
     /** Stat-tile values. */
     val secondary: TextStyle = TextStyle(
         fontSize = 26.sp,
