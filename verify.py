@@ -28,6 +28,9 @@ CAPTURE = "captures/2026-08-12_ride3_record418_COMPLETE.log"
 # because distance is quantised to 0.01 mi (2 significant figures here).
 REC_ELAPSED_S = 92
 REC_AVG_MPH = 11.03
+# Record #424, the 5-minute steady calibration ride. avg_cadence is a u8, so
+# 40 means the true value is somewhere in [40.0, 41.0).
+REC424_RPM = 40
 REC_AVG_W = 36.60
 
 fails = []
@@ -80,7 +83,8 @@ payload = (bytes([n.T_WORKOUT_RECORD_ID]) + struct.pack("<H", 415)
            + bytes([n.T_WORKOUT_FINISH_TIME, 0x00, 13, 56, 15])
            + bytes([n.T_WORKOUT_ELAPSED_TIME]) + struct.pack("<H", 1656)
            + bytes([n.T_WORKOUT_DISTANCE]) + struct.pack("<H", 539)
-           + bytes([n.T_WORKOUT_AVG_SPEED]) + struct.pack("<H", 1171))
+           + bytes([n.T_WORKOUT_AVG_SPEED]) + struct.pack("<H", 1171)
+           + bytes([n.T_WORKOUT_AVG_POWER]) + struct.pack("<H", 4325))
 rec += payload
 rec[0] = len(rec)
 rec[2] = n._checksum(rec)
@@ -90,6 +94,10 @@ check("finish time skips its first value byte",
       (w["hour"], w["minute"], w["second"]), (15, 56, 13))
 check("distance scaling (hundredths of a mile)", w["distance_mi"], 5.39, 1e-9)
 check("speed scaling (hundredths of mph)", w["avg_speed_mph"], 11.71, 1e-9)
+# Util.java scales speed and distance but not power, so the original app showed
+# this exact value as "4325 W". Guarding it is the whole point of this check.
+check("power scaling (hundredths of a watt)", w["avg_power_watts"], 43.25, 1e-9)
+check("raw power is not named as watts", "avg_power_w" in w, False)
 try:
     n.parse_workout(bytes([5, 20, 0, 2, 25]))
     check("status byte 2 raises OmniError", False, True)
@@ -141,10 +149,102 @@ if frames:
     check("JOULES_PER_COUNT matches nautilus_omni.py",
           n.JOULES_PER_COUNT, jpc, jpc * 1e-4)
 
-    # Cumulative distance is timing-free, so it must land on the record.
-    check("cumulative distance reproduces record #418",
+    # This check used to be called "cumulative distance reproduces record #418",
+    # which read as physical validation and is pure algebra: MILES_PER_COUNT is
+    # *defined* six lines up as (distance / total_A), so multiplying it back by
+    # total_A cannot fail unless the check above already has. A green test named
+    # after a false claim is how the A-is-distance error survived v0.1 to v0.5.
+    # Kept, labelled honestly, as a guard on the arithmetic and nothing more.
+    check("MILES_PER_COUNT round-trips (algebraic identity, not evidence)",
           total_A * n.MILES_PER_COUNT,
           REC_AVG_MPH * covered / 3600, 1e-4)
+
+
+# ---------------------------------------------------------------------------
+# Live-frame semantics.
+#
+# The checks above can all pass while the decode is physically meaningless --
+# they did, for four versions. These assert what the fields *are*, using the
+# two captures where the bike was ridden deliberately rather than steadily.
+# ---------------------------------------------------------------------------
+
+def timed_frames(path):
+    """[(t_seconds, frame)] for live frames, pairing each hexdump with the
+    timestamped line the tool printed for it."""
+    out, last = [], None
+    for line in open(path):
+        m = re.search(r"raw <- ((?:[0-9a-f]{2} )+[0-9a-f]{2})", line)
+        if m:
+            b = bytes.fromhex(m.group(1).replace(" ", ""))
+            if len(b) >= 17 and b[1] == n.EVENT_LIVE:
+                last = b
+            continue
+        m = re.match(r"\[\d\d:\d\d:\d\d\] t=\s*([\d.]+)s", line)
+        if m and last is not None:
+            out.append((float(m.group(1)), last))
+            last = None
+    return out
+
+
+def intervals(rows):
+    """[(dt, dA, revs)] per frame-to-frame gap."""
+    a = lambda b: int.from_bytes(b[7:10], "little") / 256
+    s = lambda b: int.from_bytes(b[3:7], "little")
+    return [(rows[i + 1][0] - rows[i][0],
+             (a(rows[i + 1][1]) - a(rows[i][1])) % 65536,
+             (s(rows[i + 1][1]) - s(rows[i][1])) / 32)
+            for i in range(len(rows) - 1)]
+
+
+print("\nlive-frame semantics")
+SWEEP = "captures/2026-08-13_cadence_sweep.log"
+STEADY = "captures/2026-08-13_calibration_steady.log"
+try:
+    sweep, steady = timed_frames(SWEEP), timed_frames(STEADY)
+except FileNotFoundError as e:
+    print(f"  SKIP  {e.filename} not found")
+    sweep = steady = []
+
+if sweep:
+    # Contiguous 20s blocks, NOT frames sorted by cadence. Sorting per-frame is
+    # the obvious approach and it is wrong: cadence is revs/dt and A rate is
+    # dA/dt, so the log's 0.1s timestamp quantisation lands in both
+    # denominators. Ranking on one then measuring the other reads that shared
+    # rounding error as a 6.5% slope that is not there. Aggregating over a
+    # block telescopes the dt sum to (t_last - t_first), leaving ~0.5% error.
+    BLOCK = 20.0
+    t0 = sweep[0][0]
+    blocks = {}
+    for (dt, dA, revs), (t, _) in zip(intervals(sweep), sweep):
+        blocks.setdefault(int((t - t0) // BLOCK), []).append((dt, dA, revs))
+    rate = lambda g: (sum(x[1] for x in g) / sum(x[0] for x in g),
+                      sum(x[2] for x in g) / sum(x[0] for x in g) * 60)
+    stats = [rate(g) for g in blocks.values() if len(g) >= 5]
+    (a_slow, rpm_slow) = min(stats, key=lambda s: s[1])
+    (a_fast, rpm_fast) = max(stats, key=lambda s: s[1])
+    print(f"        {len(stats)} blocks of {BLOCK:.0f}s")
+    print(f"        slowest block {rpm_slow:5.1f} rpm -> A {a_slow:7.1f} c/s")
+    print(f"        fastest block {rpm_fast:5.1f} rpm -> A {a_fast:7.1f} c/s")
+
+    # The sweep has to actually contain a cadence swing, or the rest proves
+    # nothing -- this is the guard the original "independent ride" lacked.
+    check("sweep capture spans a real cadence range (>1.3x)",
+          rpm_fast / rpm_slow > 1.3, True)
+    # ...and across that swing A must not move. If this ever fails, A responds
+    # to the rider after all and the whole conclusion is back open.
+    check("A is independent of cadence (within 2%)",
+          abs(a_fast - a_slow) / a_slow < 0.02, True)
+    check("A is not a distance accumulator",
+          abs(a_fast / a_slow - rpm_fast / rpm_slow) > 0.3, True)
+
+if steady:
+    iv = intervals(steady)
+    rpm = sum(x[2] for x in iv) / sum(x[0] for x in iv) * 60
+    print(f"        steady ride cadence {rpm:.1f} rpm, "
+          f"console avg_cadence {REC424_RPM}")
+    # avg_cadence is a u8, so the console's 40 covers [40.0, 41.0).
+    check("frame rate is cadence (matches console avg_cadence)",
+          REC424_RPM <= rpm < REC424_RPM + 1.5, True)
 
 print()
 if fails:

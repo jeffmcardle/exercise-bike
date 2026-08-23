@@ -24,12 +24,14 @@ The bike used for all verification: `NAUTILUS B618` at `80:4B:50:BD:E5:6D`.
 | `com.nautilus.omni_*.apk` | Original APK. |
 | `android/` | The Android app (Kotlin + Compose). `OmniProtocol.kt` is a port of the Python; keep the two in step. |
 | `android/…/OmniBle.kt` | GATT transport. Subscribes to **both** ACK and EVENT — the original app subscribed only to ACK, which is why it never saw live data. |
-| `android/…/ui/theme/` | `AppTheme` wrapper + Color/Type/Spacing tokens. Screens use `AppTheme.spacing.md` / `AppTheme.metrics.speed`, never a raw dp or Color. |
+| `android/…/ui/theme/` | `AppTheme` wrapper + Color/Type/Spacing tokens. Screens use `AppTheme.spacing.md` / `AppTheme.metrics.cadence`, never a raw dp or Color. |
 | `android/…/ui/RideScreen.kt` | The live UI. `RidePhase` state model, landscape + portrait layouts, animated readouts. |
 | `android/…/ui/SettingsSheet.kt` | `ModalBottomSheet`: dynamic-colour toggle, ride goal, resistance ceiling. |
-| `android/…/ui/RideChart.kt` | Live speed/power line chart (Vico). |
+| `android/…/ui/RideChart.kt` | Live cadence/power line chart (Vico). |
 | `android/…/ui/RideTrace.kt` | The rolling window it plots. Immutable, copy-on-append. |
-| `omni-bike-v*.apk` | Built debug APK for sideloading. |
+| `android/…/health/` | Health Connect export. `RideRecords.kt` is the record mapping, `HealthConnectSync.kt` the client plus the dedupe guarantees, `RideRecorder.kt` the per-ride scalars and the cadence series. |
+| `android/…/Energetics.kt` | The 22%-efficiency kcal estimate. Shared by the UI and the Health Connect export so the constant has one home. |
+| `omni-bike-v*.apk` | Local debug builds, **gitignored**. Build with `./gradlew :app:assembleDebug`; do not commit them. |
 
 ## Commands
 
@@ -152,10 +154,22 @@ and comes back as "checksum was not correct" rather than anything meaningful.
 | `5c7d82a0-…c51b` | notify | **live telemetry** |
 | `4e349c00-…c51b` | read | status; reads `00 00 00 00` at idle, app never touches |
 
-Plus seven characteristics present on real firmware but absent from the entire APK:
-`b8066ec0`, `d57cda20`, `a46a4a80`, `6be8f580` (notify), `5ec4e520` (read/write, reads
-`ab cd 78 56`), `7241b880` (read, 20-byte counter block that ticks even at idle),
-`ec865fc0` (write-without-response). Unexplored.
+Plus seven characteristics present on real firmware but absent from the entire APK.
+**Six of them have now been probed read-only and none carries rider data** — do not
+spend another ride on them (`captures/2026-08-13_probe_ride.log`):
+
+| UUID | Props | What it actually does |
+|---|---|---|
+| `b8066ec0` `d57cda20` `a46a4a80` `6be8f580` | notify | Accept a CCCD write, then **never fire** — silent through a full 99 s workout |
+| `5ec4e520` | read/write | **A read counter.** Byte 0 increments by exactly 1 per read (`b4 b5 b6 b7 b8` in one 0.7 s burst); `cd 78 56` is fixed. The documented "reads `ab cd 78 56`" was a snapshot of a value our own read had bumped |
+| `7241b880` | read | 20-byte latched block, refreshed ~every 150 ms. Three free-running counters — `[1:3]` ~50 Hz, `[4:8]` ~44 Hz, `[8:12]` ~5 Hz — plus constants at `[12:16]` (`0x6E3`) and `[16:20]`. **All flat to <1% across a 1.43× cadence swing** |
+| `ec865fc0` | write-without-response | Never touched. See "No write/control path" |
+
+Standard services are worth knowing too: `0x180a` gives firmware **`R04.12.004P`**,
+software `H65_R7`, model/hardware `NAUTILUS B618`, manufacturer `Nautilus, Inc.`
+
+The upshot: **there is no hidden live-speed source.** The revolution counter (cadence),
+B (work) and the resistance byte are everything the console exposes about the rider.
 
 ### Command/response framing
 
@@ -172,18 +186,67 @@ busy, re-read ACK every 500 ms → read the response record.
 MY16/MY17 consoles (including the R618) do **not** need `REQUEST_BLE_ACCESS`; that is a
 MY14-only handshake.
 
-### Live frame (17 bytes, ~every 1.5 s while a workout runs)
+### Live frame (17 bytes, one per pedal revolution — NOT a fixed interval)
 
 ```
-11 20 00 60 42 01 00 00 57 d4 0a 9c 03 00 00 00 04
-   │  │  └─seq×32──┘  │  └─A──┘ └────B─────┘  └─ resistance level
-   │  └ event code    └ always 0
+11 20 00 a0 51 01 00 20 8d 13 97 aa 04 00 00 00 04
+   │  │  └─rev×32───┘ └──A───┘ └────B─────┘  └─ resistance level
+   │  └ event code
    └ length
 ```
 
-- `[8:10]` u16 **A** — distance accumulator, wraps at 65536
-- `[10:14]` u32 **B** — work/energy accumulator
+- `[3:7]` u32 **revolution counter**, +32 every frame, without exception. The
+  console emits one frame per fixed pedal increment, so **the frame arrival rate
+  is cadence** — the only place cadence exists live.
+- `[7:10]` u24 **A** — **not distance and not usable.** Flat within a ride
+  regardless of how it is ridden, but its rate is not a fixed constant either
+  (see below). `[7]` is its fractional byte; `[8:10]` is the whole-count part and
+  wraps at 65536.
+- `[10:14]` u32 **B** — responds to cadence and resistance within a ride, but has
+  **no stable absolute scale** across rides (see below). Directionally real,
+  quantitatively uncalibrated.
 - `[16]` resistance level, matches the console display (user-confirmed)
+
+**A does not measure the rider — proven, see
+`captures/2026-08-13_cadence_sweep.log`.** A deliberate 30 s easy / 30 s sprint /
+30 s easy / resistance-4→9 ride:
+
+| segment | frame/s | → rpm | A counts/s | B → W |
+|---|---|---|---|---|
+| easy L4 | 0.691 | 41.5 | 1022.1 | 37.6 |
+| sprint L4 | 1.095 | 65.7 | 1022.7 | 45.7 |
+| easy L4 | 0.753 | 45.2 | 1025.0 | 39.1 |
+| easy L9 | 0.700 | 42.0 | 1022.9 | 48.4 |
+
+A holds to 0.3% through a 58% cadence swing and a resistance change. The L9 row
+is the control that isolates cadence from load: power +29%, frame rate +1.3%.
+
+**But A is not a clock either**, and calling it one was the second wrong guess.
+Its rate is stable within a session and shifts between them — far too much for an
+oscillator:
+
+| capture | rpm | A counts/s | B counts/s | console W | implied JPC |
+|---|---|---|---|---|---|
+| #416 (Aug 12) | 44.9 | 1157.4 | 190,265 | — | — |
+| #418 (Aug 12) | 45.0 | 1207.3 | 194,945 | 36.60 | 1.88e-04 |
+| #423 (Aug 13) | 48.7 | 1023.3 | 194,666 | 55.12 | 2.83e-04 |
+| #424 (Aug 13) | 41.0 | 1024.3 | 170,684 | 40.29 | 2.36e-04 |
+
+**Neither accumulator has a fixed scale.** #418 and #423 have B rates within 0.2%
+of each other against console power of 36.60 W and 55.12 W — so `JOULES_PER_COUNT`
+is not a constant, and a value solved from any single ride will simply be wrong on
+the next one. Do not re-derive it and declare victory; that is the mistake this
+whole line of investigation has now made twice.
+
+**Cadence is the exception and the one live number that validates.** Frame rate
+41.0 rpm against the console's own `avg_cadence` of 40 (a u8, so it rounds down)
+on `captures/2026-08-13_calibration_steady.log` — 205 frames, 99% of the ride,
+resistance fixed, cadence held to 2.4% across thirds.
+
+**The console derives speed from power, not cadence.** Across six records spanning
+36-55 W, `speed_mph = 2.325 × W^0.433` fits to 1.4%. Cadence predicts nothing:
+34 rpm gave 12.01 mph while 40 rpm gave 11.64. So a mi/revolution constant cannot
+exist — the R618's speedometer is a simulated road speed, not a wheel measurement.
 
 Event `0x09` is a console state change (`05 09 <user> <state> 00`); state 1 = workout
 started, 0 = ended. Byte indices match the otherwise-unused `CONSOLE_STATE_EVENT_*`
@@ -199,16 +262,46 @@ weight or height**, so the original app displayed those wrong (`4325` rendered a
 Native units are imperial; `×1.6093440055847168` for metric. `units == 1` in user data
 means the console *displays* metric, but the wire is always imperial.
 
+`nautilus_omni.py` shipped this exact bug in its own printers until it was caught by
+eye — the raw u16 was stored as `avg_power_w`, and a `_w` suffix on an unscaled value is
+an invitation to print it as watts. It is `avg_power_raw` / `avg_power_watts` now, and
+`verify.py` guards both the scaling and the absence of the old key.
+
 ## Calibration constants
 
 ```python
-MILES_PER_COUNT  = 2.964653e-06   #   337,308 counts/mile
-JOULES_PER_COUNT = 2.194351e-04   #     4,557 counts/joule
+MILES_PER_COUNT  = 2.964653e-06   #   337,308 counts/mile  <-- INVALID, see below
+JOULES_PER_COUNT = 2.194351e-04   #     4,557 counts/joule  <-- suspect
 ```
 
-Solved from `captures/2026-08-12_ride3_record418_COMPLETE.log` against the record the
-console stored for that ride (92 s, 11.03 mph, 36.60 W). Neither derivation involves
-timing. Cross-checked to 2.4% on an independent ride. `verify.py` re-derives both.
+**`MILES_PER_COUNT` is not a distance constant and must not be used as one.** It was
+solved as `distance / A_total`, but A is a 1023 Hz clock, so what it actually encodes is
+*the calibration ride's average speed divided by 1023* — which is why every ride decodes
+to a flat 10.9 mph. The "cross-checked to 2.4% on an independent ride" claim was
+degenerate: both check rides averaged ~11-12 mph, so of course a clock reproduced them.
+`verify.py`'s "cumulative distance reproduces record #418" passes for the same reason and
+is a tautology (avg speed × duration = distance).
+
+**`JOULES_PER_COUNT` is not a constant either** — see the rate table above. A textbook
+calibration ride was run to fix it (`captures/2026-08-13_calibration_steady.log`, 5 min,
+steady cadence, fixed resistance, 99% captured) and it yielded 2.36e-04, which is simply
+that ride's number: #418 implies 1.88e-04 and #423 implies 2.83e-04 from near-identical B
+rates. Re-deriving it from one more ride will produce one more wrong constant.
+
+**There is currently no way to get trustworthy absolute speed, distance or power out of
+the live stream.** What survives:
+
+| quantity | status |
+|---|---|
+| **cadence** | solid — frame rate, validated against the console's own `avg_cadence` |
+| **resistance** | solid — byte `[16]`, matches the display |
+| power / speed / distance | directionally right, absolutely uncalibrated |
+
+The stored-record path is unaffected and remains the source of truth for a finished ride;
+it is the *live* derivation that has no footing. Anything better needs either an external
+reference (a power meter, or a metronome-held cadence measured against the console) or
+working out what actually varies A and B between sessions — the same-day pairs agree to
+4% and 0.1%, so whatever it is, it is stable within a session.
 
 To re-derive after a firmware change or on a different machine, capture a workout from
 the state-1 event through "End Workout" without the link dropping, then:
@@ -223,13 +316,13 @@ Use the record's `avg_speed` rather than its `distance` field — distance is qu
 
 ## Traps that have already cost time
 
-**The `[3:7]` field is NOT a clock.** It advances by exactly 32 every frame (58/58 and
-43/43 in two captures) but the implied rate differs between rides (24.1 Hz vs 20.5 Hz vs
-wall clock). It is a frame sequence number. An earlier revision treated it as a 24 Hz
-clock, which made displayed speed read ~7% high, and because `MILES_PER_COUNT` had been
-calibrated *against* that bad clock the two errors partly cancelled and hid each other.
-**Derive rates from notification arrival time.** Cumulative distance/energy need no
-timing at all and are the numbers to trust.
+**The `[3:7]` field is NOT a clock — it is the revolution counter, and that is the
+whole point.** It advances by exactly 32 every frame, and the observation that its
+implied rate "differs between rides" (24.1 Hz vs 20.5 Hz) was the finding, misread as
+noise: those rides had different cadences. Two earlier revisions got burned here — one
+treated it as a 24 Hz clock, then the correction dismissed it as a meaningless sequence
+number and threw away the cadence signal with it. **Rate of `[3:7]` = cadence; A = wall
+clock.** The two fields are the exact opposite of what the first two revisions assumed.
 
 **Record 0 does not update mid-workout.** The console commits only on "End Workout" —
 verified twice. Polling for live data does not work.
@@ -241,8 +334,10 @@ subscription, no polling) for anything that must not drop.
 **The console RTC is ~1 hour off** system time. Records look like they didn't save if
 you go looking by timestamp.
 
-**`avg_cadence` is intermittently 0** (0, 0, 39, 35 across four records). There is no
-cadence field in the live frame, so it cannot be recovered live either.
+**`avg_cadence` is intermittently 0** in stored records (0, 0, 39, 35 across four).
+**Live cadence is fine though** — it is the frame arrival rate. Note the stored field
+disagrees with it by ~16% (record #423 said 41 rpm against a measured 48.7 frames/min),
+so treat `avg_cadence` as the unreliable one, not the frame rate.
 
 **TLV `0x36` (finish time) skips its first value byte**, then reads sec, min, hour —
 `OmniBLEService.java:601-609`.
@@ -258,6 +353,12 @@ v0.1 is **verified on hardware** (Pixel 9 Pro, Android 17 / SDK 37): scan by ser
 UUID, connect, notification subscribe, and live decode all work, showing 11.0 mph /
 resistance 4 / 37 W / 0.10 mi against a real ride. logcat was clean — no GATT errors, no
 dropped frames. The Android decode agrees with the Python one and with record #418.
+
+That "11.0 mph" was the bug wearing a lab coat: A is a clock, so 10.9-11.0 is the only
+value it can emit. Transport and framing were genuinely verified; the *number* was not.
+**Agreement between the Python and Kotlin decoders proves nothing about correctness** —
+they are ports of each other and share every assumption. Only the console's own stored
+record is independent ground truth.
 
 Debugging: `adb logcat -v time | grep -iE "shamsway|BluetoothGatt"`. Screenshot with
 `adb exec-out screencap -p > shot.png`. Note the phone must be unlocked for screenshots
@@ -300,12 +401,24 @@ it would break the dark/light theme switch.
 - Resistance is a **read-only meter, deliberately** (see "No write/control path"). Live
   kcal is estimated from the work accumulator at ~22% efficiency and labelled with an
   asterisk; the console has no live calorie field.
+- **The hero readout is RPM, and MPH appears nowhere on the live screen.** Neither does
+  MILES. Both derive from accumulator A, so both were constants dressed as measurements;
+  showing a number that cannot move is worse than showing nothing. `StatRow` is three
+  tiles — AVG RPM, WATTS, KCAL* — and the summary card is AVG RPM (hero) / PEAK RPM /
+  AVG W / KCAL*. Cadence gets its own `MetricColors.cadence` role, Violet in the static
+  palettes and collapsed onto `secondary` under dynamic colour, since the wallpaper has
+  no fourth accent to give.
+- `LiveDecoder.Sample` still carries `speedMph` and `distanceMiles`. They are unused by
+  the UI and documented as known-wrong; they stay only because the Health Connect export
+  has not been rethought yet.
 - Screenshot right after `adb install` catches the system "Updating…" dialog — wait for
   package optimisation first.
 
 Not built yet: history sync and storage, historical charting, and a foreground service
 (so the app currently holds the connection only while in the foreground — it uses
-`FLAG_KEEP_SCREEN_ON` rather than a service).
+`FLAG_KEEP_SCREEN_ON` rather than a service). The Health Connect export is derived
+from the live stream, so a ride done without the app connected never reaches it —
+back-filling that needs the stored-record path, which does not exist yet.
 
 ### Live chart (v0.3)
 
@@ -318,9 +431,10 @@ so Compose sees a genuinely new object and `LaunchedEffect(trace)` is all the ch
 detection the chart needs. `MainActivity` owns it and clears it on the same three paths
 that call `decoder.reset()`.
 
-**There is no cadence series and there cannot be one.** The live frame carries a distance
-accumulator, a work accumulator and resistance. `avg_cadence` is a stored-record average
-and is intermittently 0 even there.
+The chart plots **cadence and power** as of v0.6. It plotted speed until then, which
+drew a flat line at ~10.9 on every ride — the bug in visual form, sitting on screen for
+three versions without anyone reading it as one. Independent y-axes still, for the same
+reason: 40-90 rpm against a 0-300 W range.
 
 Two layers on independent y-axes (speed → start, power → end). A shared axis would flatten
 the 0-25 mph trace against a 0-300 W range.
@@ -369,6 +483,137 @@ because minSdk is already 26; doing so makes the resource merger *silently* skip
 files — they never appear in `merged_res` — and the build fails with
 `resource mipmap/ic_launcher not found` pointing at the manifest, which reads like a typo
 rather than a folder-naming problem. Keep the qualifier and expect the warning.
+
+### Health Connect sync (v0.4)
+
+Finished rides are written to Health Connect as `ExerciseSessionRecord`
+(`EXERCISE_TYPE_BIKING_STATIONARY`), `TotalCaloriesBurnedRecord`, and — since
+v0.6 — `CyclingPedalingCadenceRecord`. No `SpeedRecord`/`PowerRecord`, so no
+`WRITE_SPEED`/`WRITE_POWER` on the consent screen; **average power survives only
+as prose in the session `notes`**, since Health Connect has no scalar power field.
+
+**`DistanceRecord` was removed in v0.6 and must not come back.** It was built
+from the `[8:10]` accumulator, so every ride filed roughly `10.9 mph × duration`
+as though it were measured — fabricated data in a store other apps read and sum.
+Nothing is lost against Google Fit goals either: **Move Minutes and Heart Points
+both derive from the session's activity type and duration**, not from distance or
+calories. Heart Points will read as moderate (~1/min) regardless of effort, since
+intensity falls back to the activity type's MET when there is no heart rate.
+
+Cadence is the one series that earns a place, because the arrival times *are* the
+measurement rather than an interpolation over a scalar — one frame per crank
+revolution. `RideRecorder` caps the buffer at `MAX_CADENCE_SAMPLES` (6000, over
+two hours) so a forgotten connection cannot grow it without limit, and its
+`avgCadenceRpm` is **time-weighted, not the mean of the samples** — frames bunch
+up exactly where the rider sped up, so a plain mean is revolution-weighted and
+reads high.
+
+`androidx.health.connect:connect-client:1.1.0` (1.2.0-alpha05 exists; stable was
+the right call for a phone app). Write-only — no `READ_*` permission is declared.
+
+Calories are the 22%-efficiency estimate from `Energetics.kt`, since the console
+reports none live. Note the semantics: `TotalCaloriesBurnedRecord` strictly means
+total expenditure *including BMR*, while what we have is the activity's own cost
+— nearer `ActiveCaloriesBurnedRecord`. Using the total type is what most fitness
+apps read for a workout, but it can overlap with whatever a watch already logs
+for the same window.
+
+**No heart rate — that one really is not fixable.** The live frame has none, and
+stored `avg_hr` (only if a strap was paired) is a post-hoc scalar with no
+timestamps. Writing it would mean inventing samples, so `WRITE_HEART_RATE` is not
+requested at all — an unused permission is just an extra scary line on the consent
+screen. Resistance has no Health Connect record type; it goes in the notes.
+
+Cadence *is* filed, as a real series — see above.
+
+**Verify the API against the sources jar, not from memory.** Two signatures are
+counterintuitive enough to cost a build each:
+
+```bash
+curl -sO https://dl.google.com/dl/android/maven2/androidx/health/connect/\
+connect-client/1.1.0/connect-client-1.1.0-sources.jar
+```
+
+- `ExerciseSessionRecord` takes **`metadata` before `exerciseType`** — the
+  opposite of every other record type, where metadata is last.
+- `Device`'s first positional parameter is **`type`**, not `manufacturer`.
+- Its primary constructor is `@RestrictTo internal`; the public one is a
+  secondary constructor further down the file.
+
+#### Nothing gets filed twice
+
+Duplicate workouts inflate every downstream weekly total and have to be picked
+out of the Health Connect UI one at a time. Three layers, in `RideRecords` and
+`HealthConnectSync`:
+
+1. **`clientRecordId`** seeded from `CompletedRide.id`, a pure function of the
+   ride's start instant. Health Connect dedupes on it within a package, so a
+   resubmission overwrites. The only layer that survives a process restart, and
+   the one that actually guarantees the invariant.
+2. **`clientRecordVersion` is set explicitly** (the ride's end-instant millis),
+   not left at its `0` default. The documented rule is that the *higher* version
+   wins, so leaving every insert at 0 makes a repeat a version tie — and
+   tie-break behaviour is not something to bet a workout history on.
+3. **Memo + mutex.** A set of synced ride ids short-circuits repeats before IPC;
+   a `Mutex` serialises the auto-sync (console-state edge) against "Sync now" (a
+   tap), which would otherwise both pass the memo check before either recorded
+   itself. Ids are added only *after* `insertRecords` returns, so a failure stays
+   retryable. `sync(force = true)` skips this layer only — never layer 1.
+
+#### Traps hit while building it
+
+- **`LiveDecoder`'s accumulators run from connection, not from workout start**,
+  and it is reset on connect/disconnect/dismiss but *not* on the console's
+  end-of-workout event. Two back-to-back workouts on one connection would file
+  the second with both rides' distance and energy. `RideRecorder` zeroes against
+  the first frame of each ride. Costs one frame (~0.005 mi); under-reporting by a
+  rounding error beats double-reporting a whole workout.
+- **The permissions-rationale activity is mandatory and fails invisibly.**
+  Without it the provider rejects grants with
+  `INVALID_PERMISSION_RATIONALE_DECLARATION`, which the client converts to a bare
+  `SecurityException` — indistinguishable at the call site from a revoked grant.
+  Needs *both* declarations: an intent filter on
+  `androidx.health.connect.action.SHOW_PERMISSIONS_RATIONALE` for API < 34, and a
+  `VIEW_PERMISSION_USAGE` + `category.HEALTH_PERMISSIONS` `<activity-alias>` for
+  API 34+. Neither covers the other's range.
+- **`<queries><package android:name="com.google.android.apps.healthdata" /></queries>`**
+  is required for API 30-33. Without it `getSdkStatus` cannot see an installed
+  provider and the install prompt loops forever. Irrelevant on 34+, where the
+  provider is in the platform.
+- **`SDK_UNAVAILABLE_PROVIDER_UPDATE_REQUIRED` also means "not installed at
+  all"** on API 28-33 — `getSdkStatus` returns it whenever `isPackageInstalled`
+  is false, despite the name. One Play Store trip fixes either, so they do not
+  need separating. `SDK_UNAVAILABLE` is API 26-27 and work profiles: no path
+  forward, disable the feature.
+- **Auto-sync must not be awaited inside `LaunchedEffect(consoleState)`.** The
+  next state change cancels the effect and the in-flight insert with it, and the
+  ride goes unsaved with nothing to show for it. Launch it in the screen's scope.
+- **A heterogeneous record list needs its element type pinned.** `listOf(session,
+  distance, calories)` left to infer collapses to `IntervalRecord`, which is not
+  public API, and Kotlin warns that leaking it will become an error. `build()` now
+  uses `buildList` against the declared `List<Record>` return type, which pins it
+  the same way while allowing the cadence record to be added conditionally — a
+  series record with no samples is rejected by the provider.
+- **`CyclingPedalingCadenceRecord` takes `metadata` last**, unlike
+  `ExerciseSessionRecord` where it precedes `exerciseType`. Its `Sample` is
+  `(time, revolutionsPerMinute)` and the rpm field is `@FloatRange(0..10_000)`, so
+  values are clamped before insert — one bad decode should not get the whole
+  batch rejected.
+- **`buildFeatures { buildConfig = true }`** is needed for `BuildConfig.DEBUG`
+  (off by default since AGP 8). That flag is what gates the test-ride button out
+  of release builds.
+- The auto-sync toggle is in **SharedPreferences, not `rememberSaveable`** like
+  the other settings. Ride goal resetting on a cold start is cosmetic; this one
+  resetting means rides silently stop being saved.
+
+`DebugRide.today()` files a synthetic 20-minute ride **pinned to 07:00 today**
+rather than `now()`, so repeated taps recompute the same id and overwrite one
+record instead of littering. Paired with `force = true` so the tap actually
+reaches the provider and layer 1 is what you observe working.
+
+Hardware state: on a Pixel 9 Pro / Android 17 the app installs and launches
+clean and declares exactly the three permissions. **The consent flow and a real
+insert are not yet verified on hardware** — the phone was locked at the time.
 
 ## No write/control path exists
 

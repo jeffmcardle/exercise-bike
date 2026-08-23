@@ -398,7 +398,7 @@ def parse_workout(buf):
         elif t == T_WORKOUT_AVG_HR_TIME:   w["avg_hr_time_s"] = r.u16()
         elif t == T_WORKOUT_AVG_RESISTANCE:w["avg_resistance"] = r.u8()
         elif t == T_WORKOUT_AVG_RPM:       w["avg_rpm"] = r.u8()
-        elif t == T_WORKOUT_AVG_POWER:     w["avg_power_w"] = r.u16()
+        elif t == T_WORKOUT_AVG_POWER:     w["avg_power_raw"] = r.u16()
         elif t == T_WORKOUT_AVG_SPEED:     w["avg_speed_raw"] = r.u16()
         elif t == T_WORKOUT_AVG_INCLINE:   w["avg_incline"] = r.u8()
         elif t == T_WORKOUT_AVG_LAP_TIME:  w["avg_lap_time"] = r.u16()
@@ -415,6 +415,12 @@ def parse_workout(buf):
     if "distance_raw" in w:
         w["distance_mi"] = w["distance_raw"] / 100.0
         w["distance_km"] = w["distance_mi"] * 1.6093440055847168
+    # Power follows the same hundredths convention, but Util.java never scales
+    # it -- which is why the original app rendered 4325 as "4325 W" instead of
+    # 43.25 W. Keep the raw value under a _raw name so it cannot be printed as
+    # watts by accident.
+    if "avg_power_raw" in w:
+        w["avg_power_watts"] = w["avg_power_raw"] / 100.0
     return w
 
 
@@ -800,7 +806,7 @@ def format_workout(w, metric=False):
         f"    avg speed     {speed}",
         f"    avg cadence   {w.get('avg_rpm', 0)} rpm",
         f"    avg resistance{w.get('avg_resistance', 0):>4}",
-        f"    avg power     {w.get('avg_power_w', 0)} W",
+        f"    avg power     {w.get('avg_power_watts', 0):.2f} W",
         f"    calories      {w.get('calories', 0)}",
     ]
     if w.get("avg_hr"):
@@ -950,7 +956,7 @@ async def mode_monitor(args):
                       f"{dst}  {spd}  "
                       f"{w.get('avg_rpm', 0)}rpm  "
                       f"L{w.get('avg_resistance', 0)}  "
-                      f"{w.get('avg_power_w', 0)}W  "
+                      f"{w.get('avg_power_watts', 0):.2f}W  "
                       f"{w.get('calories', 0)}kcal"
                       + (f"  {w['avg_hr']}bpm" if w.get("avg_hr") else ""))
                 last = snap

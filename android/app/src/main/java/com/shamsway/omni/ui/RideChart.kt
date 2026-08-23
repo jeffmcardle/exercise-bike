@@ -56,25 +56,25 @@ import kotlin.math.roundToInt
 private const val LABEL_INTERVAL_SECONDS = 60
 
 /**
- * Speed and power over the rolling window, as two lines on independent y-axes.
+ * Cadence and power over the rolling window, as two lines on independent y-axes.
  *
- * Independent axes are not a style choice: speed tops out around 25 mph while
- * power runs to a few hundred watts, so on a shared axis the speed trace would
- * be a flat line pinned to the bottom. Speed reads against the start axis in
- * `metrics.speed`, power against the end axis in `metrics.power` — the same
+ * Independent axes are not a style choice: cadence runs 40-90 rpm while power
+ * runs to a few hundred watts, so on a shared axis the cadence trace would be a
+ * flat line pinned to the bottom. Cadence reads against the start axis in
+ * `metrics.cadence`, power against the end axis in `metrics.power` — the same
  * hues as the hero readout and the WATTS tile.
  *
- * There is deliberately no cadence series. The 17-byte live frame carries only
- * a distance accumulator, a work accumulator and the resistance level; cadence
- * exists solely as a workout average in stored records, and is intermittently 0
- * even there.
+ * This plotted speed until v0.6. It was a flat line at ~10.9 on every ride,
+ * because accumulator A turned out not to measure the rider at all; cadence,
+ * recovered from the frame arrival rate, is the series that was wanted all
+ * along. See "Live frame" in CLAUDE.md.
  *
  * The caller sets the height — this fills whatever it is given.
  */
 @Composable
 fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
     val metrics = AppTheme.metrics
-    val speedColor = metrics.speed
+    val cadenceColor = metrics.cadence
     val powerColor = metrics.power
 
     val producer = remember { CartesianChartModelProducer() }
@@ -85,15 +85,15 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
         if (!trace.plottable) return@LaunchedEffect
         producer.runTransaction {
             // Partial order maps to layer order — the first lineModel feeds the
-            // speed layer, the second feeds power. Swapping them silently plots
-            // watts against the mph axis.
-            lineModel { series(trace.seconds, trace.speedMph) }
+            // cadence layer, the second feeds power. Swapping them silently plots
+            // watts against the rpm axis.
+            lineModel { series(trace.seconds, trace.cadenceRpm) }
             lineModel { series(trace.seconds, trace.powerWatts) }
         }
     }
 
     Column(modifier) {
-        ChartLegend(speedColor, powerColor)
+        ChartLegend(cadenceColor, powerColor)
         Spacer(Modifier.height(AppTheme.spacing.xs))
 
         // ProvideVicoTheme takes no modifier and its content lambda is not a
@@ -110,19 +110,19 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
                         rememberLineCartesianLayer(
                             lineProvider = LineCartesianLayer.LineProvider.series(
                                 LineCartesianLayer.rememberLine(
-                                    fill = LineCartesianLayer.LineFill.single(Fill(speedColor)),
+                                    fill = LineCartesianLayer.LineFill.single(Fill(cadenceColor)),
                                     stroke = LineCartesianLayer.LineStroke.Continuous(
                                         thickness = 2.dp,
                                         cap = StrokeCap.Round,
                                     ),
-                                    // Speed is the headline series, so it gets
+                                    // Cadence is the headline series, so it gets
                                     // the filled area; power is a bare line
                                     // drawn over it.
                                     areaFill = LineCartesianLayer.AreaFill.single(
                                         Fill(
                                             Brush.verticalGradient(
                                                 listOf(
-                                                    speedColor.copy(alpha = 0.26f),
+                                                    cadenceColor.copy(alpha = 0.26f),
                                                     Color.Transparent,
                                                 )
                                             )
@@ -165,7 +165,7 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
                         startAxis = VerticalAxis.rememberStart(
                             line = null,
                             label = rememberAxisLabelComponent(
-                                style = AppTheme.metricType.axis.copy(color = speedColor),
+                                style = AppTheme.metricType.axis.copy(color = cadenceColor),
                             ),
                             valueFormatter = WholeNumber,
                             itemPlacer = remember { VerticalAxis.ItemPlacer.count(count = { 3 }) },
@@ -217,13 +217,13 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ChartLegend(speedColor: Color, powerColor: Color) {
+private fun ChartLegend(cadenceColor: Color, powerColor: Color) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        LegendKey("MPH", speedColor)
+        LegendKey("RPM", cadenceColor)
         LegendKey("WATTS", powerColor)
     }
 }
@@ -308,7 +308,7 @@ private class AppendedPointSnapInterpolator :
     }
 }
 
-/** Axis values arrive as Doubles; mph and watts both read as whole numbers at
+/** Axis values arrive as Doubles; rpm and watts both read as whole numbers at
  *  this size. */
 private val WholeNumber = CartesianValueFormatter { _, value, _ ->
     value.roundToInt().toString()
@@ -323,11 +323,11 @@ private val ElapsedClock = CartesianValueFormatter { _, value, _ ->
 @Preview(widthDp = 440, heightDp = 200, showBackground = true)
 @Composable
 private fun RideChartPreview() {
-    // A plausible warm-up: speed drifting up, power noisier than speed.
+    // A plausible warm-up: cadence drifting up, power noisier than cadence.
     val seconds = (0..150 step 2).toList()
     val trace = RideTrace(
         seconds = seconds,
-        speedMph = seconds.map { 8f + it / 30f + (it % 7) * 0.15f },
+        cadenceRpm = seconds.map { 38f + it / 8f + (it % 7) * 0.6f },
         powerWatts = seconds.map { 30f + it / 3f + (it % 11) * 2.5f },
     )
     // Layoutlib has no wallpaper to derive a dynamic scheme from.
