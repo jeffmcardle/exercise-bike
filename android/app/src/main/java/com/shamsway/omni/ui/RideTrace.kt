@@ -34,6 +34,13 @@ data class RideTrace(
     val seconds: List<Int> = emptyList(),
     val cadenceRpm: List<Float> = emptyList(),
     val powerWatts: List<Float> = emptyList(),
+    /**
+     * Heart rate from the paired BLE broadcast, sampled at each bike frame.
+     * [Float.NaN] where there was no reading — watch absent, or it joined
+     * mid-ride. Parallel to [seconds] as long as it is only built through
+     * [plus], which is the only way the app builds it.
+     */
+    val heartRateBpm: List<Float> = emptyList(),
 ) {
     val size: Int get() = seconds.size
 
@@ -41,8 +48,12 @@ data class RideTrace(
      *  zero-width x range. */
     val plottable: Boolean get() = size >= 2
 
+    /** Enough real heart-rate samples to draw a line — the chart swaps its
+     *  cadence series for heart rate when this turns true. */
+    val hasHeartRate: Boolean get() = heartRateBpm.count { !it.isNaN() } >= 2
+
     /** Appends [sample] and drops anything that has aged out of the window. */
-    fun plus(sample: LiveDecoder.Sample): RideTrace {
+    fun plus(sample: LiveDecoder.Sample, bpm: Int? = null): RideTrace {
         // Two samples that round to the same second would put a zero-width
         // segment in the series; nudge forward instead. Needs sub-second frame
         // spacing to ever trigger, which the console does not do.
@@ -59,6 +70,8 @@ data class RideTrace(
             seconds = seconds.subList(from, seconds.size) + x,
             cadenceRpm = cadenceRpm.subList(from, cadenceRpm.size) + sample.cadenceRpm.toFloat(),
             powerWatts = powerWatts.subList(from, powerWatts.size) + sample.powerWatts.toFloat(),
+            heartRateBpm = heartRateBpm.subList(from, heartRateBpm.size) +
+                (bpm?.toFloat() ?: Float.NaN),
         )
     }
 
