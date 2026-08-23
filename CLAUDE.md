@@ -26,8 +26,10 @@ The bike used for all verification: `NAUTILUS B618` at `80:4B:50:BD:E5:6D`.
 | `android/…/OmniBle.kt` | GATT transport. Subscribes to **both** ACK and EVENT — the original app subscribed only to ACK, which is why it never saw live data. |
 | `android/…/ui/theme/` | `AppTheme` wrapper + Color/Type/Spacing tokens. Screens use `AppTheme.spacing.md` / `AppTheme.metrics.cadence`, never a raw dp or Color. |
 | `android/…/ui/RideScreen.kt` | The live UI. `RidePhase` state model, landscape + portrait layouts, animated readouts. |
-| `android/…/ui/SettingsSheet.kt` | `ModalBottomSheet`: dynamic-colour toggle, ride goal, resistance ceiling. |
-| `android/…/ui/RideChart.kt` | Live cadence/power line chart (Vico). |
+| `android/…/ui/SettingsSheet.kt` | `ModalBottomSheet`: dynamic-colour toggle, ride goal, resistance ceiling, HR pairing + zones. |
+| `android/…/ui/RideChart.kt` | Live HR/power line chart (Vico); cadence/power when no watch. |
+| `android/…/HrBle.kt` | Standard BLE Heart Rate Profile client (`0x180D`/`0x2A37`) for the Fitbit Air. |
+| `android/…/ui/HrZoneBar.kt` | Four-zone Fitbit heart-rate bar + `HrZoneConfig` boundaries. |
 | `android/…/ui/RideTrace.kt` | The rolling window it plots. Immutable, copy-on-append. |
 | `android/…/health/` | Health Connect export. `RideRecords.kt` is the record mapping, `HealthConnectSync.kt` the client plus the dedupe guarantees, `RideRecorder.kt` the per-ride scalars and the cadence series. |
 | `android/…/Energetics.kt` | The 22%-efficiency kcal estimate. Shared by the UI and the Health Connect export so the constant has one home. |
@@ -614,6 +616,57 @@ reaches the provider and layer 1 is what you observe working.
 Hardware state: on a Pixel 9 Pro / Android 17 the app installs and launches
 clean and declares exactly the three permissions. **The consent flow and a real
 insert are not yet verified on hardware** — the phone was locked at the time.
+
+### Live heart rate (v0.7)
+
+A second GATT connection to anything broadcasting the standard **Heart Rate
+Profile** — service `0x180D`, Heart Rate Measurement `0x2A37`, notify. Built
+for a Fitbit Air with "Share heart rate" on (Google Health app → Connections),
+but any Polar/Garmin-style strap speaks the same published spec, so for once
+nothing needed reverse engineering. The console's one-central-at-a-time limit
+is the console's; the phone holds both links simultaneously without issue.
+
+- `HrBle.kt` is the client — notify-only, none of OmniBle's command machinery.
+  `0x2A37` parsing: flags bit 0 picks u8 vs u16-LE BPM. A 0 reading is the
+  sensor's "no contact" value and surfaces as null, as does any disconnect —
+  the `bpm` flow never shows a stale number as live.
+- Pairing is a **picker in the settings sheet, not connect-to-first-found** —
+  any other wearable in the house broadcasting `0x180D` would hijack an
+  auto-connect. The chosen MAC + name persist in SharedPreferences
+  (`HrSettings`), and reconnection is by address with `autoConnect = true`,
+  which hands the retry loop to the stack: the watch comes back whenever it is
+  next in range. First-time pairing deliberately uses a direct connect — an
+  autoConnect attempt has no timeout, and a first pairing that waits silently
+  forever reads as broken.
+- **The chart plots HR + power once the trace holds ≥2 real BPM samples**
+  (`RideTrace.hasHeartRate`) **and falls back to cadence + power otherwise** —
+  a watchless ride keeps its graph. HR gaps are NaN in
+  `RideTrace.heartRateBpm` and get filtered into their own x-list, so a watch
+  that joins mid-ride draws a line starting mid-plot while power spans the
+  whole window. The HR axis anchors at `minY = 40`, not 0 — a zero floor
+  squeezes the entire human range into the top third of the plot.
+- The zone bar (`HrZoneBar.kt`) uses **the user's own Fitbit boundaries, not a
+  %-of-max model**: Light <118, Moderate 118–135, Vigorous 136–158, Peak 159+
+  (defaults in `HrSettings`, sliders in settings). Matching Fitbit's numbers
+  keeps this bar and the watch's own app scoring a ride identically. Segments
+  draw at equal widths with a piecewise-linear marker, because the bpm spans
+  are wildly unequal (Light covers ~90 bpm, Moderate ~18). The settings
+  callbacks drag uphill boundaries along rather than letting zones invert.
+- Zone colours are a fixed cool-to-hot ramp that ignores the wallpaper; the
+  `heartRate` accent falls back to `colorScheme.error` under dynamic colour —
+  the one M3 role that stays red-toned no matter the wallpaper, and red is
+  what heart rate reads as.
+- The marker uses the **lambda `Modifier.offset` overload** so the 700 ms
+  sweep animates at layout time instead of recomposing per frame — lint's
+  `UseOfNonLambdaOffsetOverload` catches the non-lambda version.
+- Health Connect `HeartRateRecord` export is **not built yet**. The live
+  stream now has real timestamped samples, so the "not fixable" verdict above
+  no longer holds — it is the natural follow-up, and would also fix Heart
+  Points falling back to the activity-type MET.
+
+Hardware state: builds and lints clean; **not yet verified against a real
+watch** — pairing, live BPM on the bar and chart, and the mid-ride dropout /
+reconnect path all need a human wearing the Fitbit.
 
 ## No write/control path exists
 

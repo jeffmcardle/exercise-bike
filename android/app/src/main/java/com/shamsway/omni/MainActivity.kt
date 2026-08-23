@@ -31,6 +31,8 @@ import com.shamsway.omni.health.RideRecorder
 import com.shamsway.omni.health.rememberHealthPermissionState
 import com.shamsway.omni.health.userMessage
 import com.shamsway.omni.ui.DiscoveredBike
+import com.shamsway.omni.ui.HrUi
+import com.shamsway.omni.ui.HrZoneConfig
 import com.shamsway.omni.ui.RidePhase
 import com.shamsway.omni.ui.RideScreen
 import com.shamsway.omni.ui.RideSummary
@@ -49,6 +51,11 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
 
     private lateinit var ble: OmniBle
+
+    /** Second, independent GATT connection — the standard heart-rate profile
+     *  from a paired watch or strap. The console's one-central-at-a-time limit
+     *  is its own; the phone holds both links happily. */
+    private lateinit var hrBle: HrBle
     private val decoder = LiveDecoder()
 
     /** Second consumer of the decoded stream, alongside the chart's RideTrace.
@@ -69,6 +76,7 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         ble = OmniBle(this)
+        hrBle = HrBle(this)
 
         setContent {
             var sample by remember { mutableStateOf<LiveDecoder.Sample?>(null) }
@@ -90,6 +98,26 @@ class MainActivity : ComponentActivity() {
             var dynamicColor by rememberSaveable { mutableStateOf(true) }
             var goalMinutes by rememberSaveable { mutableStateOf(30) }
             var maxResistance by rememberSaveable { mutableStateOf(20) }
+
+            // Heart rate. Pairing and zone boundaries live in SharedPreferences
+            // (HrSettings) — losing the pairing on a cold start would silently
+            // drop HR from every ride, and resetting the boundaries would move
+            // every zone. Neither is a cosmetic reset.
+            var hrSavedName by remember { mutableStateOf(HrSettings.savedName(this)) }
+            var hrSavedAddress by remember { mutableStateOf(HrSettings.savedAddress(this)) }
+            var hrZones by remember {
+                mutableStateOf(
+                    HrZoneConfig(
+                        moderate = HrSettings.zoneModerate(this),
+                        vigorous = HrSettings.zoneVigorous(this),
+                        peak = HrSettings.zonePeak(this),
+                    )
+                )
+            }
+            var hrDevices by remember { mutableStateOf<List<DiscoveredBike>>(emptyList()) }
+            val hrHandles = remember { mutableMapOf<String, BluetoothDevice>() }
+            val hrState by hrBle.state.collectAsState()
+            val hrBpm by hrBle.bpm.collectAsState()
 
             // Health Connect. The toggle is read from SharedPreferences rather
             // than rememberSaveable — see HealthSyncSettings for why this one
@@ -116,7 +144,10 @@ class MainActivity : ComponentActivity() {
                 ble.onLive = { ev ->
                     decoder.update(ev)?.let {
                         sample = it
-                        trace = trace.plus(it)
+                        // Reading the flow directly rather than the composable's
+                        // collected state — this callback runs on a binder
+                        // thread, outside composition.
+                        trace = trace.plus(it, hrBle.bpm.value)
                         recorder.append(it)
                         if (it.cadenceRpm > peakRpm) peakRpm = it.cadenceRpm
                     }
@@ -133,7 +164,29 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 }
+                hrBle.onDeviceFound = { dev, rssi ->
+                    if (hrDevices.none { it.address == dev.address }) {
+                        val name = try { dev.name } catch (e: SecurityException) { null }
+                        hrHandles[dev.address] = dev
+                        hrDevices = hrDevices + DiscoveredBike(
+                            address = dev.address,
+                            name = name ?: "(unnamed)",
+                            label = null,
+                            rssi = rssi,
+                        )
+                    }
+                }
                 permLauncher.launch(requiredPermissions())
+            }
+
+            // A paired watch reconnects by address, no scan — but only once
+            // BLUETOOTH_CONNECT is actually granted, hence keying on that
+            // rather than running at startup.
+            LaunchedEffect(granted) {
+                val address = hrSavedAddress
+                if (granted && address != null && hrState == HrBle.State.IDLE) {
+                    hrBle.reconnect(address)
+                }
             }
 
             // The console commits its stored record only on "End Workout", so
@@ -203,6 +256,9 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier,
                     goalSeconds = goalMinutes * 60,
                     maxResistance = maxResistance,
+                    bpm = hrBpm,
+                    hrPaired = hrSavedAddress != null,
+                    hrZones = hrZones,
                     healthSyncNote = syncNote,
                     onScan = {
                         devices = emptyList()
@@ -256,9 +312,47 @@ class MainActivity : ComponentActivity() {
                             note = syncNote,
                             showDebugTools = BuildConfig.DEBUG,
                         ),
+                        hr = HrUi(
+                            savedName = hrSavedName,
+                            connected = hrState == HrBle.State.CONNECTED,
+                            scanning = hrState == HrBle.State.SCANNING,
+                            devices = hrDevices,
+                            zones = hrZones,
+                        ),
                         onDynamicColorChange = { dynamicColor = it },
                         onGoalMinutesChange = { goalMinutes = it },
                         onMaxResistanceChange = { maxResistance = it },
+                        onHrScan = {
+                            hrDevices = emptyList()
+                            if (granted) hrBle.startScan()
+                            else permLauncher.launch(requiredPermissions())
+                        },
+                        onHrConnect = { address ->
+                            hrHandles[address]?.let { dev ->
+                                // Saved on tap rather than on CONNECTED: if the
+                                // connect fizzles the name still shows with
+                                // "not connected" and Forget recovers — better
+                                // than a pairing that silently didn't take.
+                                val name = hrDevices
+                                    .firstOrNull { it.address == address }?.name
+                                    ?: "(unnamed)"
+                                HrSettings.save(this@MainActivity, address, name)
+                                hrSavedAddress = address
+                                hrSavedName = name
+                                hrBle.connect(dev)
+                            }
+                        },
+                        onHrForget = {
+                            hrBle.disconnect()
+                            HrSettings.forget(this@MainActivity)
+                            hrSavedAddress = null
+                            hrSavedName = null
+                            hrDevices = emptyList()
+                        },
+                        onHrZonesChange = { z ->
+                            hrZones = z
+                            HrSettings.setZones(this@MainActivity, z.moderate, z.vigorous, z.peak)
+                        },
                         onHealthSyncEnabledChange = { on ->
                             syncEnabled = on
                             HealthSyncSettings.setEnabled(this@MainActivity, on)
@@ -310,5 +404,6 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         ble.disconnect()
+        hrBle.disconnect()
     }
 }
