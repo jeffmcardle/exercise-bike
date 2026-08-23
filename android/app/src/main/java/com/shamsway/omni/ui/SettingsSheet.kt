@@ -75,6 +75,8 @@ fun SettingsSheet(
     onHrReconnect: () -> Unit,
     onHrForget: () -> Unit,
     onHrZonesChange: (HrZoneConfig) -> Unit,
+    demoRideActive: Boolean,
+    onToggleDemoRide: () -> Unit,
     onHealthSyncEnabledChange: (Boolean) -> Unit,
     onGrantHealthAccess: () -> Unit,
     onInstallHealthConnect: () -> Unit,
@@ -187,6 +189,28 @@ fun SettingsSheet(
                 onSyncNow = onSyncNow,
                 onInsertDebugRide = onInsertDebugRide,
             )
+
+            if (health.showDebugTools) {
+                Spacer(Modifier.height(s.lg))
+                HorizontalDivider()
+                Spacer(Modifier.height(s.lg))
+                Text("Demo ride", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Plays a scripted workout — warm-up, effort, sprint, recovery " +
+                        "on a four-minute loop — through the real decode pipeline. " +
+                        "For UI work, and for emulators, which have no Bluetooth. " +
+                        "Never saved to Health Connect.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppTheme.metrics.muted,
+                )
+                Spacer(Modifier.height(s.sm))
+                FilledTonalButton(
+                    onClick = onToggleDemoRide,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (demoRideActive) "Stop demo ride" else "Start demo ride")
+                }
+            }
 
             Spacer(Modifier.height(s.lg))
         }

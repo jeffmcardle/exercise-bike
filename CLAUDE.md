@@ -683,6 +683,17 @@ is the console's; the phone holds both links simultaneously without issue.
   no longer holds — it is the natural follow-up, and would also fix Heart
   Points falling back to the activity-type MET.
 
+Debug builds get a **demo ride** (settings sheet → Demo ride): `DemoScript`'s
+four-minute warm-up/effort/sprint/recovery loop, synthesized as real
+`Event.Live` frames through the production decoder — the emission interval *is*
+the cadence and the work-delta *is* the power, so `delay()` is the entire
+simulation. It exists because emulators have no Bluetooth (the live screen is
+otherwise unreachable on one) and a UI tweak should not cost a workout. Demo
+rides never reach Health Connect — the recorder is cleared, never completed —
+and the demo overrides `bpm`/`hrPaired` so the zone bar and BPM chart run
+without the watch. Verified end-to-end on the Pixel: zone bar, marker position,
+and chart all match the script's targets to the second.
+
 Hardware state: **pairing and live BPM are verified against the real Fitbit
 Air** (Pixel 9 Pro) — scan finds it, pairing sticks, auto-reconnect on launch
 works through the cache-refresh path, and the settings sheet showed a live

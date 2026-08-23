@@ -39,6 +39,9 @@ import com.shamsway.omni.ui.RideSummary
 import com.shamsway.omni.ui.RideTrace
 import com.shamsway.omni.ui.SettingsSheet
 import com.shamsway.omni.ui.theme.AppTheme
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -119,6 +122,13 @@ class MainActivity : ComponentActivity() {
             val hrState by hrBle.state.collectAsState()
             val hrBpm by hrBle.bpm.collectAsState()
 
+            // Debug-only demo ride: synthetic frames through the real decoder,
+            // because an emulator has no Bluetooth and a UI tweak should not
+            // cost a real workout to look at. See DemoScript.
+            var demoActive by remember { mutableStateOf(false) }
+            var demoBpm by remember { mutableStateOf<Int?>(null) }
+            var demoJob by remember { mutableStateOf<Job?>(null) }
+
             // Health Connect. The toggle is read from SharedPreferences rather
             // than rememberSaveable — see HealthSyncSettings for why this one
             // has to outlive the process and the others do not.
@@ -140,17 +150,28 @@ class MainActivity : ComponentActivity() {
                 ActivityResultContracts.RequestMultiplePermissions()
             ) { result -> granted = result.values.all { it } }
 
-            LaunchedEffect(Unit) {
-                ble.onLive = { ev ->
+            // One handler for live frames from either source — the console's
+            // notifications or the demo script — so the demo exercises exactly
+            // the production path. bpmNow is the heart rate stamped on the
+            // trace point.
+            val handleLive = remember {
+                { ev: Omni.Event.Live, bpmNow: Int? ->
                     decoder.update(ev)?.let {
                         sample = it
-                        // Reading the flow directly rather than the composable's
-                        // collected state — this callback runs on a binder
-                        // thread, outside composition.
-                        trace = trace.plus(it, hrBle.bpm.value)
+                        trace = trace.plus(it, bpmNow)
                         recorder.append(it)
                         if (it.cadenceRpm > peakRpm) peakRpm = it.cadenceRpm
                     }
+                    Unit
+                }
+            }
+
+            LaunchedEffect(Unit) {
+                ble.onLive = { ev ->
+                    // Reading the flow directly rather than the composable's
+                    // collected state — this callback runs on a binder thread,
+                    // outside composition.
+                    handleLive(ev, hrBle.bpm.value)
                 }
                 ble.onDeviceFound = { dev, rssi, label ->
                     if (devices.none { it.address == dev.address }) {
@@ -251,8 +272,74 @@ class MainActivity : ComponentActivity() {
                 prevConsole = consoleState
             }
 
+            fun stopDemoRide(showSummary: Boolean) {
+                demoJob?.cancel()
+                demoJob = null
+                demoActive = false
+                demoBpm = null
+                // A demo ride must never reach Health Connect: the recorder is
+                // emptied, never completed, so there is nothing to sync.
+                recorder.clear()
+                val s = sample
+                if (showSummary && s != null && s.elapsedSec > 0) {
+                    summary = RideSummary(
+                        elapsedSec = s.elapsedSec,
+                        avgCadenceRpm = s.avgCadenceRpm,
+                        avgPowerWatts = s.energyJoules / s.elapsedSec,
+                        energyJoules = s.energyJoules,
+                        peakCadenceRpm = peakRpm,
+                        droppedFrames = s.droppedFrames,
+                    )
+                }
+            }
+
+            fun startDemoRide() {
+                if (demoActive) return
+                // The demo replaces any real session outright.
+                ble.disconnect()
+                decoder.reset()
+                recorder.clear()
+                sample = null
+                trace = RideTrace.EMPTY
+                peakRpm = 0.0
+                summary = null
+                demoActive = true
+                demoJob = scope.launch {
+                    var seq = 0L
+                    var dist = 0L
+                    var work = 0L
+                    var t = 0.0
+                    while (isActive) {
+                        val target = DemoScript.at(t)
+                        // One frame per revolution, like the console — the
+                        // emission interval IS the cadence, and the decoder
+                        // times arrivals, so delay() is the whole simulation.
+                        val dt = 60.0 / target.rpm
+                        seq += 32
+                        dist += (1023.0 * dt).toLong() // A: the ~1023 Hz clock
+                        work += (target.watts * dt / Omni.JOULES_PER_COUNT).toLong()
+                        demoBpm = target.bpm
+                        handleLive(
+                            Omni.Event.Live(
+                                seq = seq,
+                                distAcc = (dist and 0xFFFF).toInt(),
+                                workAcc = work,
+                                resistance = target.resistance,
+                            ),
+                            target.bpm,
+                        )
+                        t += dt
+                        delay((dt * 1000).toLong())
+                    }
+                }
+            }
+
             val phase: RidePhase = when {
                 summary != null -> RidePhase.Summary(summary!!)
+                demoActive && sample != null -> RidePhase.Riding(sample!!)
+                // The decoder needs two frames to produce its first sample —
+                // a couple of seconds at warm-up cadence.
+                demoActive -> RidePhase.Connecting("Starting demo ride…")
                 state == OmniBle.State.CONNECTED && sample != null ->
                     RidePhase.Riding(sample!!)
                 state == OmniBle.State.CONNECTED ->
@@ -275,8 +362,8 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier,
                     goalSeconds = goalMinutes * 60,
                     maxResistance = maxResistance,
-                    bpm = hrBpm,
-                    hrPaired = hrSavedAddress != null,
+                    bpm = demoBpm ?: hrBpm,
+                    hrPaired = hrSavedAddress != null || demoActive,
                     hrZones = hrZones,
                     healthSyncNote = syncNote,
                     onScan = {
@@ -284,6 +371,7 @@ class MainActivity : ComponentActivity() {
                         if (granted) ble.startScan() else permLauncher.launch(requiredPermissions())
                     },
                     onConnect = { address ->
+                        stopDemoRide(showSummary = false)
                         scope.launch {
                             decoder.reset()
                             recorder.clear()
@@ -294,6 +382,7 @@ class MainActivity : ComponentActivity() {
                         }
                     },
                     onDisconnect = {
+                        stopDemoRide(showSummary = false)
                         ble.disconnect()
                         decoder.reset()
                         recorder.clear()
@@ -331,6 +420,11 @@ class MainActivity : ComponentActivity() {
                             note = syncNote,
                             showDebugTools = BuildConfig.DEBUG,
                         ),
+                        demoRideActive = demoActive,
+                        onToggleDemoRide = {
+                            if (demoActive) stopDemoRide(showSummary = true)
+                            else startDemoRide()
+                        },
                         hr = HrUi(
                             savedName = hrSavedName,
                             connected = hrState == HrBle.State.CONNECTED,
