@@ -669,6 +669,15 @@ is the console's; the phone holds both links simultaneously without issue.
   ships) and rediscovers, at which point `180d` appears and the CCCD write
   returns 0. Diagnose with `adb logcat | grep shamsway.hr` — it logs the
   service list on every discovery pass.
+- **The HR link follows the ride, not the app.** A subscribed HR client keeps
+  the watch's optical sensor at continuous workout-grade sampling — the
+  documented battery cost of heart-rate sharing — while the phone-side cost is
+  negligible (the link rides the ACL the Fitbit app holds anyway). So the link
+  is torn down on the workout-end edge (console 1→0) and re-opened on
+  workout-start, with the launch-time connect covering the pre-ride readout.
+  Deliberately **not** tied to `onStop`: the bike link survives a mid-ride app
+  switch and HR must too, or a 30-second text-message detour punches a hole in
+  the trace for no battery win.
 - Health Connect `HeartRateRecord` export is **not built yet**. The live
   stream now has real timestamped samples, so the "not fixable" verdict above
   no longer holds — it is the natural follow-up, and would also fix Heart

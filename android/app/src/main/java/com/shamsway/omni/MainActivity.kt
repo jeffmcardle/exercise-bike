@@ -229,6 +229,25 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+
+                // The HR link follows the ride, not the app. A subscribed HR
+                // client keeps the watch's optical sensor at continuous
+                // workout-grade sampling — the documented battery cost of
+                // heart-rate sharing — so drop the link the moment the ride
+                // ends (the phone left in the cradle with the app open must
+                // not keep the watch's LEDs burning), and bring it back on
+                // the next workout-start edge for back-to-back rides. The
+                // launch-time connect still covers the pre-ride readout.
+                if (prevConsole == 1 && consoleState == 0) {
+                    hrBle.disconnect()
+                } else if (prevConsole != 1 && consoleState == 1) {
+                    hrSavedAddress?.let { addr ->
+                        val st = hrBle.state.value
+                        if (st != HrBle.State.CONNECTED && st != HrBle.State.CONNECTING) {
+                            hrBle.reconnect(addr)
+                        }
+                    }
+                }
                 prevConsole = consoleState
             }
 
