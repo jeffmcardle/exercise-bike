@@ -5,17 +5,21 @@ import com.shamsway.omni.LiveDecoder
 import kotlin.math.roundToInt
 
 /**
- * The rolling window the live chart plots.
+ * Every sample of the current ride, for the live chart.
  *
- * Deliberately three parallel primitive lists rather than a list of points:
- * Vico's `series(x, y)` wants two collections, so this is the shape it is
- * consumed in, and building it here avoids allocating a throwaway pair of lists
- * on every frame.
+ * Deliberately parallel primitive lists rather than a list of points: Vico's
+ * `series(x, y)` wants two collections, so this is the shape it is consumed
+ * in, and building it here avoids allocating a throwaway pair of lists on
+ * every frame.
  *
- * Immutable and copy-on-append. Frames land roughly every 1.5 s and the window
- * caps at a few hundred points, so rebuilding the lists costs nothing, and it
- * means Compose sees a genuinely new value each time rather than having to be
- * told a mutable buffer changed underneath it.
+ * Immutable and copy-on-append. At most one point per second, so even a
+ * two-hour ride is a few thousand points and rebuilding the lists costs
+ * nothing, and it means Compose sees a genuinely new value each time rather
+ * than having to be told a mutable buffer changed underneath it.
+ *
+ * This was a rolling five-minute window until v0.8. The chart's x-axis now
+ * spans the whole ride goal and fills in left to right as the ride progresses,
+ * so nothing ages out — the trace *is* the ride.
  */
 @Immutable
 data class RideTrace(
@@ -52,34 +56,36 @@ data class RideTrace(
      *  cadence series for heart rate when this turns true. */
     val hasHeartRate: Boolean get() = heartRateBpm.count { !it.isNaN() } >= 2
 
-    /** Appends [sample] and drops anything that has aged out of the window. */
+    /** Appends [sample], or replaces the last point if it lands in the same
+     *  second. */
     fun plus(sample: LiveDecoder.Sample, bpm: Int? = null): RideTrace {
-        // Two samples that round to the same second would put a zero-width
-        // segment in the series; nudge forward instead. Needs sub-second frame
-        // spacing to ever trigger, which the console does not do.
-        val x = maxOf(sample.elapsedSec.roundToInt(), (seconds.lastOrNull() ?: -1) + 1)
+        val x = sample.elapsedSec.roundToInt()
 
-        val cutoff = x - WINDOW_SECONDS
-        var from = 0
-        while (from < seconds.size && seconds[from] < cutoff) from++
-        // Backstop against a pathologically fast stream: the time window alone
-        // would let an unbounded number of points in.
-        if (seconds.size - from >= MAX_POINTS) from = seconds.size - MAX_POINTS + 1
+        // One frame per crank revolution means anything over 60 rpm delivers
+        // more than one sample a second. This used to nudge the second one
+        // forward to x+1, which was harmless on a rolling window and is a
+        // visible bug on an absolute axis: at 84 rpm the line ran ~20 s ahead
+        // of the elapsed ring inside a minute. The later sample now replaces
+        // the earlier one, so x stays the clock.
+        val end = if (seconds.isNotEmpty() && x <= seconds.last()) seconds.size - 1 else seconds.size
+
+        // Backstop only: a forgotten connection or a pathologically fast stream
+        // must not grow this without limit. At one point per second this is
+        // over an hour and a half, past the longest settable goal, so a normal
+        // ride never sheds a point.
+        val from = if (end >= MAX_POINTS) end - MAX_POINTS + 1 else 0
 
         return RideTrace(
-            seconds = seconds.subList(from, seconds.size) + x,
-            cadenceRpm = cadenceRpm.subList(from, cadenceRpm.size) + sample.cadenceRpm.toFloat(),
-            powerWatts = powerWatts.subList(from, powerWatts.size) + sample.powerWatts.toFloat(),
-            heartRateBpm = heartRateBpm.subList(from, heartRateBpm.size) +
-                (bpm?.toFloat() ?: Float.NaN),
+            seconds = seconds.subList(from, end) + x,
+            cadenceRpm = cadenceRpm.subList(from, end) + sample.cadenceRpm.toFloat(),
+            powerWatts = powerWatts.subList(from, end) + sample.powerWatts.toFloat(),
+            heartRateBpm = heartRateBpm.subList(from, end) + (bpm?.toFloat() ?: Float.NaN),
         )
     }
 
     companion object {
-        /** Five minutes of history. Long enough to show an interval or a climb,
-         *  short enough that the trace still moves visibly at a glance. */
-        const val WINDOW_SECONDS = 300
-        private const val MAX_POINTS = 600
+        /** Same ceiling as RideRecorder's cadence buffer. */
+        private const val MAX_POINTS = 6000
 
         val EMPTY = RideTrace()
     }

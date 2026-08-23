@@ -37,6 +37,7 @@ import com.patrykandpatrick.vico.compose.cartesian.data.CartesianValueFormatter
 import com.patrykandpatrick.vico.compose.cartesian.data.LineCartesianLayerDrawingModel
 import com.patrykandpatrick.vico.compose.cartesian.data.lineModel
 import com.patrykandpatrick.vico.compose.common.data.CartesianLayerDrawingModelInterpolator
+import com.patrykandpatrick.vico.compose.common.data.ExtraStore
 import com.patrykandpatrick.vico.compose.cartesian.layer.LineCartesianLayer
 // rememberLine is a top-level extension on LineCartesianLayer.Companion, so
 // importing the class alone does not bring it into scope.
@@ -45,42 +46,62 @@ import com.patrykandpatrick.vico.compose.cartesian.layer.rememberLineCartesianLa
 import com.patrykandpatrick.vico.compose.cartesian.rememberCartesianChart
 import com.patrykandpatrick.vico.compose.cartesian.rememberVicoScrollState
 import com.patrykandpatrick.vico.compose.common.Fill
+import com.patrykandpatrick.vico.compose.common.Insets
 import com.patrykandpatrick.vico.compose.common.ProvideVicoTheme
 import com.patrykandpatrick.vico.compose.m3.common.rememberM3VicoTheme
 import com.shamsway.omni.ui.theme.AppTheme
 import java.util.Locale
+import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** One x-axis label per minute. The window is [RideTrace.WINDOW_SECONDS] wide,
- *  so this settles at five labels once the ride is long enough to fill it. */
-private const val LABEL_INTERVAL_SECONDS = 60
+/**
+ * The heart-rate axis is fixed rather than auto-scaled, so the same climb
+ * looks the same on every ride and a steady effort reads as a flat line, not
+ * as noise stretched to fill the plot. 80–150 spans Light through Vigorous;
+ * samples outside it are clamped so a Peak spike pins to the top edge instead
+ * of drawing over the legend. Guidelines land every 10 bpm (20 if the plot
+ * is too short for eight rows).
+ */
+private const val HR_AXIS_MIN = 80f
+private const val HR_AXIS_MAX = 150f
+private const val HR_AXIS_STEP = 10.0
 
 /**
- * Heart rate (or cadence) and power over the rolling window, as two lines on
- * independent y-axes.
+ * Heart rate (or cadence) over the whole ride, as one line on an x-axis that
+ * spans the ride goal.
  *
- * The first series is heart rate whenever the trace holds real BPM samples —
- * a paired watch broadcasting over the standard HR profile — and falls back to
+ * The x-range is pinned to `0..goalSeconds` rather than to the data, so the
+ * plot fills in from the left as the ride goes on: half the goal done, half
+ * the chart drawn. The elapsed ring says the same thing as a fraction; this
+ * says it as a shape. Past the goal the axis stretches to fit — the line
+ * compresses rather than running off the edge.
+ *
+ * The series is heart rate whenever the trace holds real BPM samples — a
+ * paired watch broadcasting over the standard HR profile — and falls back to
  * cadence when it does not, so a ride without the watch keeps its graph.
- * Independent axes are not a style choice: both HR (40-190 bpm) and cadence
- * (40-90 rpm) would flatten against a 0-300 W power range.
  *
- * This plotted speed until v0.6. It was a flat line at ~10.9 on every ride,
- * because accumulator A turned out not to measure the rider at all; cadence,
- * recovered from the frame arrival rate, replaced it, and heart rate — an
- * actual measurement off an actual sensor — now outranks cadence when present.
+ * Power was a second line on its own axis until v0.8. It went for the same
+ * reason MPH left the readouts: the work accumulator has no stable scale
+ * across rides (see CLAUDE.md), so the watts trace was shape without a
+ * number. Heart rate is an actual measurement off an actual sensor.
  *
- * The caller sets the height — this fills whatever it is given.
+ * The caller sets the size — this fills whatever it is given.
  */
 @Composable
-fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
+fun RideChart(
+    trace: RideTrace,
+    goalSeconds: Int,
+    modifier: Modifier = Modifier,
+    /** Guidelines on the y-axis for the cadence fallback; a tall plot wants
+     *  more than a short one. Heart rate ignores this and labels every 10 bpm. */
+    yLabelCount: Int = 3,
+) {
     val metrics = AppTheme.metrics
     // Both the layer styling below and the series fed to the producer key off
     // this one value, recomputed together on every new trace — they must not
-    // disagree about which quantity the first layer is drawing.
+    // disagree about which quantity the line is drawing.
     val showHr = trace.hasHeartRate
-    val firstColor = if (showHr) metrics.heartRate else metrics.cadence
-    val powerColor = metrics.power
+    val lineColor = if (showHr) metrics.heartRate else metrics.cadence
 
     val producer = remember { CartesianChartModelProducer() }
 
@@ -88,35 +109,31 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
     // so a new instance is exactly the "a frame arrived" signal.
     LaunchedEffect(trace) {
         if (!trace.plottable) return@LaunchedEffect
-        // HR can join mid-ride, so its NaN gaps are filtered to a series with
-        // its own x list — each lineModel carries its own xs, so the HR line
-        // simply starts later than the power line.
-        val hrX = ArrayList<Int>(trace.size)
-        val hrY = ArrayList<Float>(trace.size)
+        val xs: List<Int>
+        val ys: List<Float>
         if (showHr) {
+            // HR can join mid-ride, so its NaN gaps are filtered out — the
+            // line simply starts wherever the first real reading landed.
+            val hrX = ArrayList<Int>(trace.size)
+            val hrY = ArrayList<Float>(trace.size)
             for (i in trace.seconds.indices) {
                 val v = trace.heartRateBpm.getOrNull(i) ?: continue
                 if (!v.isNaN()) {
                     hrX += trace.seconds[i]
-                    hrY += v
+                    hrY += v.coerceIn(HR_AXIS_MIN, HR_AXIS_MAX)
                 }
             }
+            xs = hrX
+            ys = hrY
+        } else {
+            xs = trace.seconds
+            ys = trace.cadenceRpm
         }
-        producer.runTransaction {
-            // Partial order maps to layer order — the first lineModel feeds the
-            // start-axis layer, the second feeds power. Swapping them silently
-            // plots watts against the wrong axis.
-            if (showHr) {
-                lineModel { series(hrX, hrY) }
-            } else {
-                lineModel { series(trace.seconds, trace.cadenceRpm) }
-            }
-            lineModel { series(trace.seconds, trace.powerWatts) }
-        }
+        producer.runTransaction { lineModel { series(xs, ys) } }
     }
 
     Column(modifier) {
-        ChartLegend(if (showHr) "BPM" else "RPM", firstColor, powerColor)
+        LegendKey(if (showHr) "BPM" else "RPM", lineColor)
         Spacer(Modifier.height(AppTheme.spacing.xs))
 
         // ProvideVicoTheme takes no modifier and its content lambda is not a
@@ -133,18 +150,16 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
                         rememberLineCartesianLayer(
                             lineProvider = LineCartesianLayer.LineProvider.series(
                                 LineCartesianLayer.rememberLine(
-                                    fill = LineCartesianLayer.LineFill.single(Fill(firstColor)),
+                                    fill = LineCartesianLayer.LineFill.single(Fill(lineColor)),
                                     stroke = LineCartesianLayer.LineStroke.Continuous(
                                         thickness = 2.dp,
                                         cap = StrokeCap.Round,
                                     ),
-                                    // The headline series gets the filled area;
-                                    // power is a bare line drawn over it.
                                     areaFill = LineCartesianLayer.AreaFill.single(
                                         Fill(
                                             Brush.verticalGradient(
                                                 listOf(
-                                                    firstColor.copy(alpha = 0.26f),
+                                                    lineColor.copy(alpha = 0.26f),
                                                     Color.Transparent,
                                                 )
                                             )
@@ -153,13 +168,15 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
                                     interpolator = LineCartesianLayer.Interpolator.cubic(),
                                 )
                             ),
-                            // Cadence anchors at zero so a steady effort is not
-                            // auto-scaled into looking like wild swings. HR
-                            // anchors at 40 instead: a zero floor squeezes the
-                            // whole human range into the top third of the plot.
-                            rangeProvider = remember(showHr) {
-                                CartesianLayerRangeProvider.fixed(
-                                    minY = if (showHr) 40.0 else 0.0
+                            // HR is a fixed 80–150 window (see HR_AXIS_*).
+                            // Cadence anchors at zero with the ceiling left
+                            // to the data, so a steady effort is not
+                            // auto-scaled into looking like wild swings.
+                            rangeProvider = remember(showHr, goalSeconds) {
+                                RideRange(
+                                    goalSeconds = goalSeconds,
+                                    floorY = if (showHr) HR_AXIS_MIN.toDouble() else 0.0,
+                                    ceilY = if (showHr) HR_AXIS_MAX.toDouble() else null,
                                 )
                             },
                             verticalAxisPosition = Axis.Position.Vertical.Start,
@@ -167,45 +184,28 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
                                 AppendedPointSnapInterpolator()
                             },
                         ),
-                        rememberLineCartesianLayer(
-                            lineProvider = LineCartesianLayer.LineProvider.series(
-                                LineCartesianLayer.rememberLine(
-                                    fill = LineCartesianLayer.LineFill.single(Fill(powerColor)),
-                                    stroke = LineCartesianLayer.LineStroke.Continuous(
-                                        thickness = 1.5.dp,
-                                        cap = StrokeCap.Round,
-                                    ),
-                                    interpolator = LineCartesianLayer.Interpolator.cubic(),
-                                )
-                            ),
-                            rangeProvider = remember {
-                                CartesianLayerRangeProvider.fixed(minY = 0.0)
-                            },
-                            verticalAxisPosition = Axis.Position.Vertical.End,
-                            // Its own instance — the interpolator holds the
-                            // previous model for its layer.
-                            drawingModelInterpolator = remember {
-                                AppendedPointSnapInterpolator()
-                            },
-                        ),
                         startAxis = VerticalAxis.rememberStart(
                             line = null,
                             label = rememberAxisLabelComponent(
-                                style = AppTheme.metricType.axis.copy(color = firstColor),
+                                style = AppTheme.metricType.axis.copy(color = lineColor),
+                                // No vertical padding: the placer trims labels
+                                // to what fits the plot height, and the default
+                                // padding costs the landscape plot two of its
+                                // eight heart-rate rows.
+                                padding = Insets(4.dp, 0.dp),
                             ),
                             valueFormatter = WholeNumber,
-                            itemPlacer = remember { VerticalAxis.ItemPlacer.count(count = { 3 }) },
-                        ),
-                        endAxis = VerticalAxis.rememberEnd(
-                            line = null,
-                            label = rememberAxisLabelComponent(
-                                style = AppTheme.metricType.axis.copy(color = powerColor),
-                            ),
-                            valueFormatter = WholeNumber,
-                            itemPlacer = remember { VerticalAxis.ItemPlacer.count(count = { 3 }) },
-                            // The start axis already draws guidelines; a second
-                            // set on top of them just doubles the noise.
-                            guideline = null,
+                            // Heart rate: a fixed 10 bpm step, which the placer
+                            // widens to a clean multiple (20) if the plot is
+                            // too short — never the 94/108/122 that `count`
+                            // produces. Cadence keeps the caller's count.
+                            itemPlacer = remember(showHr, yLabelCount) {
+                                if (showHr) {
+                                    VerticalAxis.ItemPlacer.step(step = { HR_AXIS_STEP })
+                                } else {
+                                    VerticalAxis.ItemPlacer.count(count = { yLabelCount })
+                                }
+                            },
                         ),
                         bottomAxis = HorizontalAxis.rememberBottom(
                             line = null,
@@ -214,9 +214,11 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
                             ),
                             valueFormatter = ElapsedClock,
                             guideline = null,
-                            itemPlacer = remember {
+                            // Spacing is in x-step units, and the step is
+                            // pinned to 1 s below, so this is seconds.
+                            itemPlacer = remember(goalSeconds) {
                                 HorizontalAxis.ItemPlacer.aligned(
-                                    spacing = { LABEL_INTERVAL_SECONDS }
+                                    spacing = { labelIntervalSeconds(goalSeconds) }
                                 )
                             },
                         ),
@@ -228,7 +230,7 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
                     ),
                     modelProducer = producer,
                     modifier = Modifier.fillMaxSize(),
-                    // No scrolling, so the chart fits the window to the viewport
+                    // No scrolling, so the chart fits the goal to the viewport
                     // rather than running off the edge. Nobody pans a chart
                     // while pedalling.
                     scrollState = rememberVicoScrollState(scrollEnabled = false),
@@ -242,17 +244,35 @@ fun RideChart(trace: RideTrace, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun ChartLegend(firstLabel: String, firstColor: Color, powerColor: Color) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LegendKey(firstLabel, firstColor)
-        LegendKey("WATTS", powerColor)
-    }
+/**
+ * x from 0 to the ride goal, or further once the ride runs past it; y floored
+ * at [floorY], with the ceiling fixed at [ceilY] or, when null, left to the
+ * data (the interface default).
+ */
+private class RideRange(
+    private val goalSeconds: Int,
+    private val floorY: Double,
+    private val ceilY: Double?,
+) : CartesianLayerRangeProvider {
+    override fun getMinX(minX: Double, maxX: Double, extraStore: ExtraStore) = 0.0
+    override fun getMaxX(minX: Double, maxX: Double, extraStore: ExtraStore) =
+        max(goalSeconds.toDouble(), maxX)
+    override fun getMinY(minY: Double, maxY: Double, extraStore: ExtraStore) = floorY
+    override fun getMaxY(minY: Double, maxY: Double, extraStore: ExtraStore) =
+        ceilY ?: super.getMaxY(minY, maxY, extraStore)
 }
+
+/** Candidate x-label intervals, seconds. */
+private val LABEL_INTERVALS = intArrayOf(60, 120, 300, 600, 900, 1200, 1800)
+
+/**
+ * The finest interval from [LABEL_INTERVALS] that puts at most six labels
+ * across the goal, plus the two ends
+ * (observed on hardware: both ends are labelled, so a 5-minute goal reads
+ * 0:00 … 5:00 and a 30-minute one 0:00, 5:00 … 30:00).
+ */
+private fun labelIntervalSeconds(goalSeconds: Int): Int =
+    LABEL_INTERVALS.firstOrNull { goalSeconds / it <= 6 } ?: LABEL_INTERVALS.last()
 
 @Composable
 private fun LegendKey(label: String, color: Color) {
@@ -328,13 +348,11 @@ private class AppendedPointSnapInterpolator :
                 }
             }
         }
-        // Points that aged out of the window are absent from `entries` and so
-        // simply stop being drawn, same as under the default interpolator.
         return target.transform(entries, previous, fraction) as LineCartesianLayerDrawingModel
     }
 }
 
-/** Axis values arrive as Doubles; rpm and watts both read as whole numbers at
+/** Axis values arrive as Doubles; bpm and rpm both read as whole numbers at
  *  this size. */
 private val WholeNumber = CartesianValueFormatter { _, value, _ ->
     value.roundToInt().toString()
@@ -347,21 +365,23 @@ private val ElapsedClock = CartesianValueFormatter { _, value, _ ->
 }
 
 // No heartRateBpm: this preview is the proof the cadence fallback still draws.
+// Ten minutes of a thirty-minute goal, so the line should stop a third of the
+// way across.
 @Preview(widthDp = 440, heightDp = 200, showBackground = true)
 @Composable
 private fun RideChartPreview() {
-    // A plausible warm-up: cadence drifting up, power noisier than cadence.
-    val seconds = (0..150 step 2).toList()
+    val seconds = (0..600 step 2).toList()
     val trace = RideTrace(
         seconds = seconds,
-        cadenceRpm = seconds.map { 38f + it / 8f + (it % 7) * 0.6f },
-        powerWatts = seconds.map { 30f + it / 3f + (it % 11) * 2.5f },
+        cadenceRpm = seconds.map { 38f + it / 32f + (it % 7) * 0.6f },
+        powerWatts = seconds.map { 30f + it / 12f + (it % 11) * 2.5f },
     )
     // Layoutlib has no wallpaper to derive a dynamic scheme from.
     AppTheme(dynamicColor = false) {
         RideChart(
             trace,
-            Modifier
+            goalSeconds = 30 * 60,
+            modifier = Modifier
                 .fillMaxWidth()
                 .height(170.dp),
         )
@@ -371,21 +391,22 @@ private fun RideChartPreview() {
 @Preview(widthDp = 440, heightDp = 200, showBackground = true)
 @Composable
 private fun RideChartHrPreview() {
-    val seconds = (0..150 step 2).toList()
+    val seconds = (0..600 step 2).toList()
     val trace = RideTrace(
         seconds = seconds,
-        cadenceRpm = seconds.map { 38f + it / 8f + (it % 7) * 0.6f },
-        powerWatts = seconds.map { 30f + it / 3f + (it % 11) * 2.5f },
+        cadenceRpm = seconds.map { 38f + it / 32f + (it % 7) * 0.6f },
+        powerWatts = seconds.map { 30f + it / 12f + (it % 11) * 2.5f },
         // Watch joined ~40s in: NaN before, then a climb toward threshold —
-        // the HR line should start mid-plot while power spans the whole width.
+        // the line should start a little way in from the left edge.
         heartRateBpm = seconds.map {
-            if (it < 40) Float.NaN else 98f + (it - 40) / 3f + (it % 9) * 0.8f
+            if (it < 40) Float.NaN else 98f + (it - 40) / 12f + (it % 9) * 0.8f
         },
     )
     AppTheme(dynamicColor = false) {
         RideChart(
             trace,
-            Modifier
+            goalSeconds = 30 * 60,
+            modifier = Modifier
                 .fillMaxWidth()
                 .height(170.dp),
         )

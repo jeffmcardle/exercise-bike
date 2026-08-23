@@ -25,10 +25,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,7 +65,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -76,7 +78,8 @@ import com.shamsway.omni.LiveDecoder
 import com.shamsway.omni.kcalFromWork
 import com.shamsway.omni.ui.theme.AppTheme
 import java.util.Locale
-import kotlin.math.roundToInt
+import kotlin.math.PI
+import kotlin.math.sin
 
 // ---------------------------------------------------------------------------
 // Screen state
@@ -137,7 +140,7 @@ sealed interface RidePhase {
 @Composable
 fun RideScreen(
     phase: RidePhase,
-    /** Rolling window behind the live chart. Hoisted out of [RidePhase]
+    /** Every sample behind the live chart. Hoisted out of [RidePhase]
      *  deliberately: it changes on every frame, and folding it into the phase
      *  would make the phase value itself churn. Required rather than defaulted
      *  to empty — a silently blank chart is not a good failure mode, and it
@@ -271,138 +274,52 @@ private fun RidingContent(
     wide: Boolean,
 ) {
     val s = AppTheme.spacing
-    if (wide) {
-        // Landscape: speed owns the left half, everything instrumental sits on
-        // the right. Stacking these vertically would not fit.
-        Row(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = s.lg, vertical = s.sm),
-            horizontalArrangement = Arrangement.spacedBy(s.lg),
-        ) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                HeroMetric(
-                    value = sample.cadenceRpm.toFloat(),
-                    decimals = 0,
-                    unit = "RPM",
-                    color = AppTheme.metrics.cadence,
-                )
-                DroppedFrameNotice(sample.droppedFrames, s.md)
-                Spacer(Modifier.height(s.md))
-                LiveChart(trace, height = 138.dp)
-            }
-            Column(
-                Modifier
-                    .weight(1.1f)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(s.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TimeRing(
-                        elapsedSec = sample.elapsedSec.toFloat(),
-                        goalSeconds = goalSeconds,
-                        modifier = Modifier.size(132.dp),
-                    )
-                    ResistanceMeter(
-                        level = sample.resistance,
-                        maxLevel = maxResistance,
-                        compact = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(Modifier.height(s.sm))
-                if (hrPaired) {
-                    HrZoneBar(
-                        bpm = bpm,
-                        zones = hrZones,
-                        compact = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(s.sm))
-                }
-                StatRow(sample, compact = true)
-                Spacer(Modifier.height(s.xs))
-                KcalFootnote()
-            }
-        }
-    } else {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = s.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Spacer(Modifier.height(s.sm))
-            HeroMetric(
-                value = sample.cadenceRpm.toFloat(),
-                decimals = 0,
-                unit = "RPM",
-                color = AppTheme.metrics.cadence,
-            )
-            Spacer(Modifier.height(if (hrPaired) s.md else s.xl))
-            if (hrPaired) {
-                HrZoneBar(
-                    bpm = bpm,
-                    zones = hrZones,
-                    compact = false,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(s.md))
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(s.md),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TimeRing(
-                    elapsedSec = sample.elapsedSec.toFloat(),
-                    goalSeconds = goalSeconds,
-                    modifier = Modifier.size(150.dp),
-                )
-                ResistanceMeter(
-                    level = sample.resistance,
-                    maxLevel = maxResistance,
-                    compact = false,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Spacer(Modifier.height(s.md))
-            StatRow(sample, compact = false)
-            Spacer(Modifier.height(s.sm))
-            KcalFootnote()
-            DroppedFrameNotice(sample.droppedFrames, s.sm)
-            Spacer(Modifier.height(s.md))
-            LiveChart(trace, height = 180.dp)
-            Spacer(Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun StatRow(sample: LiveDecoder.Sample, compact: Boolean) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.sm),
+    // Three full-width bands, same in both orientations: the heart-rate meter
+    // along the top edge, the elapsed-time wave along the bottom edge, and the
+    // chart taking everything in between. Cadence and resistance are demoted
+    // to a small readout on the wave's label row — the console's stored
+    // record is the source of truth for those, and mid-ride they are noise
+    // next to heart rate.
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = s.lg, vertical = s.sm),
     ) {
-        StatTile("AVG RPM", sample.avgCadenceRpm.toFloat(), 0, AppTheme.metrics.cadence, compact, Modifier.weight(1f))
-        StatTile("WATTS", sample.powerWatts.toFloat(), 0, AppTheme.metrics.power, compact, Modifier.weight(1f))
-        StatTile(
-            "KCAL*",
-            kcalFromWork(sample.energyJoules).toFloat(),
-            0,
-            AppTheme.metrics.energy,
-            compact,
-            Modifier.weight(1f),
+        if (hrPaired) {
+            HrZoneBar(
+                bpm = bpm,
+                zones = hrZones,
+                compact = wide,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        DroppedFrameNotice(sample.droppedFrames, s.xs)
+        Spacer(Modifier.height(if (wide) s.sm else s.md))
+        // The only weighted child, and `fill = true` (the default): the chart
+        // is forced to the full free height, and while it is still hidden
+        // (first two frames) that height is reserved, so the wave sits on the
+        // bottom edge from the first frame. Splitting the weight with a spacer
+        // was tried and is wrong — a Column puts a weighted child's *unfilled*
+        // share at the end of the column, not where the spacer is, so the wave
+        // floated up with dead space beneath it.
+        LiveChart(
+            trace = trace,
+            goalSeconds = goalSeconds,
+            // A tall portrait plot wants more guidelines than a landscape one.
+            yLabelCount = if (wide) 3 else 5,
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        )
+        Spacer(Modifier.height(if (wide) s.sm else s.md))
+        TimeBand(
+            elapsedSec = sample.elapsedSec.toFloat(),
+            goalSeconds = goalSeconds,
+            cadenceRpm = sample.cadenceRpm.toFloat(),
+            resistance = sample.resistance,
+            maxResistance = maxResistance,
+            wide = wide,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -414,33 +331,30 @@ private fun StatRow(sample: LiveDecoder.Sample, compact: Boolean) {
  * bearing in two ways: a one-point "line" is nothing to look at, and leaving
  * composition on reset discards the chart's model producer, so the next ride
  * starts from an empty plot instead of flashing the previous ride's trace.
+ *
+ * The modifier goes on the [AnimatedVisibility] rather than the chart so a
+ * `weight` from the enclosing Column lands on a direct child, where it works.
  */
 @Composable
-private fun LiveChart(trace: RideTrace, height: Dp) {
+private fun LiveChart(
+    trace: RideTrace,
+    goalSeconds: Int,
+    yLabelCount: Int,
+    modifier: Modifier = Modifier,
+) {
     AnimatedVisibility(
         visible = trace.plottable,
+        modifier = modifier,
         enter = fadeIn(tween(400)) + expandVertically(tween(400)),
         exit = fadeOut() + shrinkVertically(),
     ) {
         RideChart(
             trace = trace,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(height),
+            goalSeconds = goalSeconds,
+            yLabelCount = yLabelCount,
+            modifier = Modifier.fillMaxSize(),
         )
     }
-}
-
-@Composable
-private fun KcalFootnote() {
-    Text(
-        "* kcal estimated from work output — the console only reports calories " +
-            "after the workout ends.",
-        style = MaterialTheme.typography.labelSmall,
-        color = AppTheme.metrics.muted,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 /** Frames only go missing when the link is struggling, so this stays out of the
@@ -526,128 +440,223 @@ private fun StatTile(
     }
 }
 
-/** Elapsed time against a goal, as a swept arc with the clock in the middle. */
+/** Geometry of the elapsed-time wave. Sized to read from the bike, not to
+ *  M3's 14dp default. */
+private val WAVE_HEIGHT = 18.dp
+private val WAVE_STROKE = 3.dp
+private val WAVELENGTH = 26.dp
+private val WAVE_GAP = 4.dp
+private val WAVE_STOP_DOT = 4.dp
+/** The undone part of the track, and the same dimming the heart-rate meter
+ *  uses past its marker, so the two edges of the screen speak one language. */
+private const val WAVE_TRACK_ALPHA = 0.22f
+
+/**
+ * The bottom band: elapsed time as a wave that fills the width as the ride
+ * goes on, with the clocks and the two minor readouts — cadence and
+ * resistance — above it.
+ *
+ * Landscape has the width for one line: elapsed on the left edge, remaining
+ * on the right edge (caption inboard, number outboard, mirroring elapsed),
+ * cadence and resistance centred between them. Portrait does not — the three
+ * groups are ~520dp against a 379dp row — so the minor readouts take a line
+ * of their own above the two clocks.
+ */
 @Composable
-private fun TimeRing(
+private fun TimeBand(
     elapsedSec: Float,
     goalSeconds: Int,
+    cadenceRpm: Float,
+    resistance: Int,
+    maxResistance: Int,
+    wide: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val minor = @Composable {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MinorStat(cadenceRpm, "RPM", AppTheme.metrics.cadence)
+            Text(
+                " · ",
+                style = MaterialTheme.typography.labelSmall,
+                color = AppTheme.metrics.muted,
+                modifier = Modifier.alignByBaseline(),
+            )
+            // Read-only on purpose: the console has no write path (see
+            // CLAUDE.md, "No write/control path exists"), so this is a number,
+            // not a control. Shown against its ceiling so 4 reads as 4 of 20.
+            MinorStat(resistance.toFloat(), "/ $maxResistance RESISTANCE", AppTheme.metrics.resistance)
+        }
+    }
+    Column(modifier) {
+        if (wide) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    ElapsedClock(elapsedSec)
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { minor() }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                    RemainingClock(elapsedSec, goalSeconds)
+                }
+            }
+        } else {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { minor() }
+            Spacer(Modifier.height(AppTheme.spacing.xs))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                ElapsedClock(elapsedSec)
+                Spacer(Modifier.weight(1f))
+                RemainingClock(elapsedSec, goalSeconds)
+            }
+        }
+        Spacer(Modifier.height(AppTheme.spacing.xs))
+        TimeWave(
+            elapsedSec = elapsedSec,
+            goalSeconds = goalSeconds,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun ElapsedClock(elapsedSec: Float) {
+    Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.xs)) {
+        Text(
+            clock(elapsedSec.toDouble()),
+            style = AppTheme.metricType.secondary,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Text(
+            "ELAPSED",
+            style = AppTheme.metricType.unit,
+            color = AppTheme.metrics.muted,
+            modifier = Modifier.alignByBaseline(),
+        )
+    }
+}
+
+/** Time to the goal, or time past it once the ride runs over — "OVER" rather
+ *  than a remaining clock pinned at 0:00, which would look stuck. */
+@Composable
+private fun RemainingClock(elapsedSec: Float, goalSeconds: Int) {
+    val remaining = goalSeconds - elapsedSec
+    val over = remaining < 0f
+    Row(horizontalArrangement = Arrangement.spacedBy(AppTheme.spacing.xs)) {
+        Text(
+            if (over) "OVER" else "REMAINING",
+            style = AppTheme.metricType.unit,
+            color = AppTheme.metrics.muted,
+            modifier = Modifier.alignByBaseline(),
+        )
+        Text(
+            (if (over) "+" else "") + clock(kotlin.math.abs(remaining).toDouble()),
+            style = AppTheme.metricType.secondary,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.alignByBaseline(),
+        )
+    }
+}
+
+/** A small inline value with its unit — the size for stats that are on
+ *  screen for completeness, not for staring at. */
+@Composable
+private fun RowScope.MinorStat(value: Float, unit: String, color: Color) {
+    val shown = animatedMetric(value, "minor-$unit")
+    Text(
+        fmt(shown, 0),
+        style = AppTheme.metricType.inline,
+        color = color,
+        modifier = Modifier.alignByBaseline(),
+    )
+    Spacer(Modifier.width(AppTheme.spacing.xs))
+    Text(
+        unit,
+        style = AppTheme.metricType.unit,
+        color = AppTheme.metrics.muted,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.alignByBaseline(),
+    )
+}
+
+/**
+ * Elapsed time against the goal, drawn the way Material 3 Expressive draws
+ * its wavy linear progress indicator: the done part is a travelling sine
+ * wave, the rest is a flat dimmed track with a gap before it and a stop dot
+ * at the end.
+ *
+ * Hand-drawn rather than `LinearWavyProgressIndicator` because that
+ * composable only exists in material3 1.5.0-alpha; the stable 1.4.0 the
+ * compose BOM pins has the flat `LinearProgressIndicator` and nothing wavy.
+ * Swap this for the real one when 1.5 is stable — the shape is the same.
+ *
+ * Both animated values are read inside the draw lambda, so the wave motion
+ * and the sweep invalidate drawing only, never composition.
+ */
+@Composable
+private fun TimeWave(elapsedSec: Float, goalSeconds: Int, modifier: Modifier = Modifier) {
     val fraction = (elapsedSec / goalSeconds.toFloat()).coerceIn(0f, 1f)
     // Linear, and slower than the numeric readouts: elapsed time is monotonic,
-    // so easing it in and out makes a steadily-advancing arc look like it is
+    // so easing it in and out makes a steadily-advancing bar look like it is
     // stuttering.
     val sweep by animateFloatAsState(
         targetValue = fraction,
         animationSpec = tween(durationMillis = 900, easing = LinearEasing),
-        label = "time-ring",
+        label = "time-wave",
     )
-
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    val arc = AppTheme.metrics.speed
-
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val stroke = 12.dp.toPx()
-            val inset = stroke / 2f
-            val arcSize = Size(size.width - stroke, size.height - stroke)
-            drawArc(
-                color = track,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-            drawArc(
-                color = arc,
-                startAngle = -90f,
-                sweepAngle = 360f * sweep,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = arcSize,
-                style = Stroke(width = stroke, cap = StrokeCap.Round),
-            )
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                clock(elapsedSec.toDouble()),
-                style = AppTheme.metricType.secondary,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text("ELAPSED", style = AppTheme.metricType.unit, color = AppTheme.metrics.muted)
-        }
-    }
-}
-
-/**
- * Resistance, read-only.
- *
- * This is a meter and not a Slider on purpose. The console exposes no write
- * path — the whole APK has exactly one writeCharacteristic call site, and it
- * only ever sends read commands (see CLAUDE.md, "No write/control path
- * exists"). A Slider here would render a control that cannot move the bike,
- * which is worse than no control at all. Resistance is set on the console.
- */
-@Composable
-private fun ResistanceMeter(
-    level: Int,
-    maxLevel: Int,
-    compact: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val color = AppTheme.metrics.resistance
-    val shown = animatedMetric(level.toFloat(), "resistance")
-
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(AppTheme.shapeTokens.chip),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+    // The wave travels toward the unfilled end, one wavelength per cycle.
+    val phase by rememberInfiniteTransition(label = "time-wave-phase").animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
         ),
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(
-                    horizontal = AppTheme.spacing.md,
-                    vertical = if (compact) AppTheme.spacing.sm else AppTheme.spacing.md,
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                shown.roundToInt().toString(),
-                style = if (compact) AppTheme.metricType.secondary else AppTheme.metricType.primary,
-                color = color,
-            )
-            Text("RESISTANCE", style = AppTheme.metricType.unit, color = AppTheme.metrics.muted)
-            Spacer(Modifier.height(AppTheme.spacing.sm))
-            SegmentBar(
-                fraction = shown / maxLevel.toFloat(),
-                color = color,
-                modifier = Modifier.fillMaxWidth(),
+        label = "time-wave-phase",
+    )
+    val color = AppTheme.metrics.speed
+
+    Canvas(modifier.height(WAVE_HEIGHT)) {
+        val stroke = WAVE_STROKE.toPx()
+        val amplitude = (size.height - stroke) / 2f
+        val midY = size.height / 2f
+        val wavelength = WAVELENGTH.toPx()
+        val gap = WAVE_GAP.toPx()
+        val dot = WAVE_STOP_DOT.toPx()
+        val fillX = size.width * sweep
+
+        // Track and stop dot first, so the wave's round cap sits over the gap.
+        val trackStart = fillX + stroke / 2f + gap
+        val trackEnd = size.width - dot - gap
+        if (trackEnd > trackStart) {
+            drawLine(
+                color = color.copy(alpha = WAVE_TRACK_ALPHA),
+                start = Offset(trackStart, midY),
+                end = Offset(trackEnd, midY),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
             )
         }
-    }
-}
+        drawCircle(color, radius = dot / 2f, center = Offset(size.width - dot / 2f, midY))
 
-@Composable
-private fun SegmentBar(fraction: Float, color: Color, modifier: Modifier = Modifier) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
-    Box(
-        modifier
-            .height(8.dp)
-            .clip(CircleShape)
-            .background(track),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                .height(8.dp)
-                .clip(CircleShape)
-                .background(color),
-        )
+        if (fillX > stroke) {
+            val shift = phase * wavelength
+            fun y(x: Float) = midY - amplitude * sin(2f * PI.toFloat() * (x - shift) / wavelength)
+            val step = 1.dp.toPx()
+            val path = Path().apply {
+                moveTo(0f, y(0f))
+                var x = step
+                while (x < fillX) {
+                    lineTo(x, y(x))
+                    x += step
+                }
+                lineTo(fillX, y(fillX))
+            }
+            drawPath(
+                path,
+                color = color,
+                style = Stroke(width = stroke, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
     }
 }
 
@@ -983,20 +992,21 @@ private val sampleRiding = LiveDecoder.Sample(
     droppedFrames = 0,
 )
 
-/** ~4 minutes of a ride, ending where [sampleRiding] picks up: a warm-up
- *  ramp, then a steady effort with power noisier than cadence. No heart rate —
- *  this trace is what proves the watchless chart fallback still draws RPM. */
-private val sampleTraceNoHr = (484..724 step 2).toList().let { seconds ->
+/** The whole ride so far, ending where [sampleRiding] picks up: twelve
+ *  minutes of a thirty-minute goal, so the chart should be ~40% drawn. A
+ *  warm-up ramp, then a steady effort. No heart rate — this trace is what
+ *  proves the watchless chart fallback still draws RPM. */
+private val sampleTraceNoHr = (0..724 step 3).toList().let { seconds ->
     RideTrace(
         seconds = seconds,
-        cadenceRpm = seconds.map { 40f + (it - 484) / 12f + (it % 7) * 0.5f },
-        powerWatts = seconds.map { 28f + (it - 484) / 14f + (it % 11) * 1.4f },
+        cadenceRpm = seconds.map { 40f + minOf(it, 240) / 24f + (it % 7) * 0.5f },
+        powerWatts = seconds.map { 28f + minOf(it, 240) / 14f + (it % 11) * 1.4f },
     )
 }
 
 /** Same ride with a watch along: HR climbing out of Moderate toward Vigorous. */
 private val sampleTrace = sampleTraceNoHr.copy(
-    heartRateBpm = sampleTraceNoHr.seconds.map { 112f + (it - 484) / 9f + (it % 5) * 0.9f },
+    heartRateBpm = sampleTraceNoHr.seconds.map { 96f + minOf(it, 600) / 14f + (it % 5) * 0.9f },
 )
 
 private val sampleSummary = RideSummary(

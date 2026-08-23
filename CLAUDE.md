@@ -27,10 +27,10 @@ The bike used for all verification: `NAUTILUS B618` at `80:4B:50:BD:E5:6D`.
 | `android/…/ui/theme/` | `AppTheme` wrapper + Color/Type/Spacing tokens. Screens use `AppTheme.spacing.md` / `AppTheme.metrics.cadence`, never a raw dp or Color. |
 | `android/…/ui/RideScreen.kt` | The live UI. `RidePhase` state model, landscape + portrait layouts, animated readouts. |
 | `android/…/ui/SettingsSheet.kt` | `ModalBottomSheet`: dynamic-colour toggle, ride goal, resistance ceiling, HR pairing + zones. |
-| `android/…/ui/RideChart.kt` | Live HR/power line chart (Vico); cadence/power when no watch. |
+| `android/…/ui/RideChart.kt` | Live BPM line over the whole ride goal (Vico); cadence when no watch. |
 | `android/…/HrBle.kt` | Standard BLE Heart Rate Profile client (`0x180D`/`0x2A37`) for the Fitbit Air. |
-| `android/…/ui/HrZoneBar.kt` | Four-zone Fitbit heart-rate bar + `HrZoneConfig` boundaries. |
-| `android/…/ui/RideTrace.kt` | The rolling window it plots. Immutable, copy-on-append. |
+| `android/…/ui/HrZoneBar.kt` | Full-width raster-gradient heart-rate meter + `HrZoneConfig` boundaries. |
+| `android/…/ui/RideTrace.kt` | Every sample of the ride it plots. Immutable, copy-on-append. |
 | `android/…/health/` | Health Connect export. `RideRecords.kt` is the record mapping, `HealthConnectSync.kt` the client plus the dedupe guarantees, `RideRecorder.kt` the per-ride scalars and the cadence series. |
 | `android/…/Energetics.kt` | The 22%-efficiency kcal estimate. Shared by the UI and the Health Connect export so the constant has one home. |
 | `omni-bike-v*.apk` | Local debug builds, **gitignored**. Build with `./gradlew :app:assembleDebug`; do not commit them. |
@@ -400,16 +400,44 @@ it would break the dark/light theme switch.
 - Previews pass `dynamicColor = false`; Layoutlib has no wallpaper to derive from.
 - `ui-tooling-preview` is `implementation`, not `debugImplementation` — the previews
   live in `main/`.
-- Resistance is a **read-only meter, deliberately** (see "No write/control path"). Live
-  kcal is estimated from the work accumulator at ~22% efficiency and labelled with an
-  asterisk; the console has no live calorie field.
-- **The hero readout is RPM, and MPH appears nowhere on the live screen.** Neither does
-  MILES. Both derive from accumulator A, so both were constants dressed as measurements;
-  showing a number that cannot move is worse than showing nothing. `StatRow` is three
-  tiles — AVG RPM, WATTS, KCAL* — and the summary card is AVG RPM (hero) / PEAK RPM /
-  AVG W / KCAL*. Cadence gets its own `MetricColors.cadence` role, Violet in the static
+- Resistance is a **read-only meter, deliberately** (see "No write/control path"). The
+  summary card's kcal is estimated from the work accumulator at ~22% efficiency and
+  labelled with an asterisk; the console has no live calorie field, and since v0.8 the
+  live screen shows no kcal at all.
+- **RPM is the cadence readout, and MPH appears nowhere on the live screen.** Neither
+  does MILES. Both derive from accumulator A, so both were constants dressed as
+  measurements; showing a number that cannot move is worse than showing nothing. As of
+  v0.8 the live screen is three full-width bands, identical in both orientations: the
+  heart-rate meter along the top edge (its BPM is the biggest number on screen,
+  `metricType.readout` in landscape / `primary` in portrait), the chart taking all the
+  height in between, and the elapsed-time wave (`TimeBand` / `TimeWave`) along the
+  bottom edge. The wave's label row is `0:25 ELAPSED` on the left edge, `REMAINING
+  12:30` on the right edge (caption inboard, number outboard, so the two clocks
+  mirror; past the goal it reads `OVER +1:23`), and the `MinorStat` readout
+  "53 RPM · 4 / 20 RESISTANCE" centred between them in landscape — portrait cannot fit
+  the three groups on one line, so the minor readout gets its own line above the
+  clocks. RPM and resistance are deliberately that small: the stored record is the
+  source of truth for them and mid-ride they are noise next to heart rate.
+  There is no 96sp hero, no elapsed ring, no stat tiles and no kcal footnote on the
+  live screen any more. The summary card still shows AVG RPM (hero) / PEAK RPM / AVG W
+  / KCAL*. Cadence gets its own `MetricColors.cadence` role, Violet in the static
   palettes and collapsed onto `secondary` under dynamic colour, since the wallpaper has
   no fourth accent to give.
+- **The elapsed wave is hand-drawn, and that was checked, not assumed.** Material 3
+  Expressive's `LinearWavyProgressIndicator` is exactly this widget, but it only exists
+  in material3 **1.5.0-alpha**; the stable 1.4.0 that compose-bom 2026.08.00 pins has
+  the flat `LinearProgressIndicator` (with the M3 gap + stop dot) and no `Wavy*` class
+  at all — verified by listing the resolved AAR's `classes.jar`, not just the sources.
+  `TimeWave` copies the M3 shape (travelling sine for the done part, flat dimmed track
+  with a gap, stop dot at the end) so swapping in the real component when 1.5 goes
+  stable is a like-for-like change. Both animated values (sweep, wave phase) are read
+  inside the `Canvas` draw lambda; the wave moves continuously, and reading them in
+  composition would recompose the band at 60 Hz for the whole ride.
+- **A Column puts a weighted child's unfilled share at the end, not in place.** The
+  chart is the single `weight(1f)` child (fill = true) between the meter and the wave.
+  Giving it `fill = false` and adding a weighted `Spacer` to "push the wave down" left
+  the chart 70dp tall with 100dp of dead space *under* the wave — the spacer measured
+  to zero and its share went to the bottom of the column. Seen on the Pixel.
 - `LiveDecoder.Sample` still carries `speedMph` and `distanceMiles`. They are unused by
   the UI and documented as known-wrong; they stay only because the Health Connect export
   has not been rethought yet.
@@ -422,27 +450,41 @@ Not built yet: history sync and storage, historical charting, and a foreground s
 from the live stream, so a ride done without the app connected never reaches it —
 back-filling that needs the stored-record path, which does not exist yet.
 
-### Live chart (v0.3)
+### Live chart (v0.3, reshaped in v0.8)
 
-Speed and power over a rolling five-minute window, drawn with **Vico 3.2.3**
-(`com.patrykandpatrick.vico:compose` + `:compose-m3`). Vico 3 folded the old `:core`
-artifact into `:compose`; everything is under `com.patrykandpatrick.vico.compose.*`.
+One line — heart rate, or cadence when no watch is paired — over the **whole ride
+goal**, drawn with **Vico 3.2.3** (`com.patrykandpatrick.vico:compose` +
+`:compose-m3`). Vico 3 folded the old `:core` artifact into `:compose`; everything is
+under `com.patrykandpatrick.vico.compose.*`.
 
 `RideTrace` is an immutable value rebuilt on every frame rather than a mutable buffer,
 so Compose sees a genuinely new object and `LaunchedEffect(trace)` is all the change
 detection the chart needs. `MainActivity` owns it and clears it on the same three paths
-that call `decoder.reset()`.
+that call `decoder.reset()`. It was a rolling five-minute window until v0.8; it is now
+the whole ride, with a 6000-point backstop (same ceiling as `RideRecorder`).
 
-The chart plots **cadence and power** as of v0.6. It plotted speed until then, which
-drew a flat line at ~10.9 on every ride — the bug in visual form, sitting on screen for
-three versions without anyone reading it as one. Independent y-axes still, for the same
-reason: 40-90 rpm against a 0-300 W range.
+**The x-axis is pinned to `0..goalSeconds`** by a custom `CartesianLayerRangeProvider`
+(`RideRange` in `RideChart.kt`), so the plot fills in from the left as the ride goes on
+— half the goal done, half the chart drawn — and stretches past the goal instead of
+clipping. Label spacing is chosen per goal (`labelIntervalSeconds`): a 5-minute goal
+labels every minute, a 30-minute one every five. Verified on the Pixel that the aligned
+placer labels both range ends (`0:00` and the goal) despite what a read of its source
+suggests — trust the screenshot over the code there.
 
-Two layers on independent y-axes (speed → start, power → end). A shared axis would flatten
-the 0-25 mph trace against a 0-300 W range.
+History, because each step was a bug: it plotted speed until v0.6 — a flat line at
+~10.9 on every ride, the accumulator-A bug in visual form, on screen for three versions
+without anyone reading it as one — then cadence + power on independent y-axes, then
+power was dropped in v0.8 for the same reason MPH left the readouts: B has no stable
+scale across rides, so the watts trace was shape without a number.
 
 Traps hit while building it:
 
+- **Two frames in one second must replace, not nudge.** `RideTrace.plus` used to push
+  a same-second sample to `x+1`. One frame per crank revolution means anything over
+  60 rpm delivers more than one sample a second, so on the goal-width axis the line
+  ran ~20 s ahead of the elapsed ring within a minute of an 84 rpm sprint (seen on the
+  demo ride). Harmless on the old rolling window, which is why it survived. The later
+  sample now overwrites the earlier one and x stays the clock.
 - **Vico infers its x-step from the GCD of the x deltas** and throws "The x-values are too
   precise" past four decimal places (`CartesianChart.getDefaultXStep`). Feeding it raw
   fractional `elapsedSec` — a free-running double off notification arrival times — is
@@ -454,6 +496,12 @@ Traps hit while building it:
   importing `LineCartesianLayer` alone leaves it unresolved.
 - `VerticalAxis.ItemPlacer.count`'s last parameter is `shiftTopLines: Boolean`, so a
   trailing lambda binds to *that*, not to the count. Pass `count = { n }` by name.
+- **`count` is a ceiling, not a promise, and it trims to ugly values.** Asked for 8
+  labels on the fixed 80–150 HR axis, the ~114dp landscape plot got 6: 80, 94, 108,
+  122, 136, 150. `ItemPlacer.step(step = { 10.0 })` honours the step when it fits and
+  otherwise widens it to a clean multiple (20), so the HR axis uses that; the label
+  component also gets `padding = Insets(4.dp, 0.dp)` because the default vertical
+  padding is what cost the plot its last two rows.
 - `ProvideVicoTheme` takes no modifier and its content lambda is not a `ColumnScope`, so
   a `weight` for the chart has to be claimed by a wrapper outside it.
 - `lineSeries` is deprecated in 3.x — use `lineModel`. Partial order maps to layer order:
@@ -638,27 +686,39 @@ is the console's; the phone holds both links simultaneously without issue.
   next in range. First-time pairing deliberately uses a direct connect — an
   autoConnect attempt has no timeout, and a first pairing that waits silently
   forever reads as broken.
-- **The chart plots HR + power once the trace holds ≥2 real BPM samples**
-  (`RideTrace.hasHeartRate`) **and falls back to cadence + power otherwise** —
-  a watchless ride keeps its graph. HR gaps are NaN in
-  `RideTrace.heartRateBpm` and get filtered into their own x-list, so a watch
-  that joins mid-ride draws a line starting mid-plot while power spans the
-  whole window. The HR axis anchors at `minY = 40`, not 0 — a zero floor
-  squeezes the entire human range into the top third of the plot.
+- **The chart plots HR once the trace holds ≥2 real BPM samples**
+  (`RideTrace.hasHeartRate`) **and falls back to cadence otherwise** — a
+  watchless ride keeps its graph. HR gaps are NaN in `RideTrace.heartRateBpm`
+  and get filtered out, so a watch that joins mid-ride draws a line starting
+  partway along the goal-width axis. **The HR axis is fixed at 80–150 bpm**
+  (`HR_AXIS_MIN/MAX`, guidelines every 10) rather than auto-scaled, so the
+  same climb looks the same on every ride and a steady effort is a flat line
+  instead of noise stretched to fill the plot; samples outside the window are
+  clamped so a Peak spike pins to the top edge rather than drawing over the
+  legend. The BPM readout above the chart always shows the true value.
 - The zone bar (`HrZoneBar.kt`) uses **the user's own Fitbit boundaries, not a
   %-of-max model**: Light <118, Moderate 118–135, Vigorous 136–158, Peak 159+
   (defaults in `HrSettings`, sliders in settings). Matching Fitbit's numbers
-  keeps this bar and the watch's own app scoring a ride identically. Segments
-  draw at equal widths with a piecewise-linear marker, because the bpm spans
+  keeps this bar and the watch's own app scoring a ride identically. The four
+  zones get equal widths with a piecewise-linear marker, because the bpm spans
   are wildly unequal (Light covers ~90 bpm, Moderate ~18). The settings
   callbacks drag uphill boundaries along rather than letting zones invert.
+- Since v0.8 the bar is a **full-width raster meter** drawn in one `Canvas`,
+  sitting at the top of the ride screen: a cool-to-hot gradient with a colour
+  stop at each zone's *centre* (so a boundary is a 50/50 blend), quantised
+  into 4dp cells with 2dp gaps, lit from the left edge up to the BPM marker
+  and dimmed to `DIM_ALPHA` beyond it, with one dark cell per zone boundary as
+  a tick. The cell under the marker is split at the line so the fill edge is
+  exactly where the marker is. The animated position is read *inside the draw
+  lambda*, so the 700 ms sweep invalidates drawing only — never composition.
 - Zone colours are a fixed cool-to-hot ramp that ignores the wallpaper; the
   `heartRate` accent falls back to `colorScheme.error` under dynamic colour —
   the one M3 role that stays red-toned no matter the wallpaper, and red is
   what heart rate reads as.
-- The marker uses the **lambda `Modifier.offset` overload** so the 700 ms
-  sweep animates at layout time instead of recomposing per frame — lint's
-  `UseOfNonLambdaOffsetOverload` catches the non-lambda version.
+- Before the Canvas rewrite the marker used the **lambda `Modifier.offset`
+  overload** to keep the sweep out of composition (lint's
+  `UseOfNonLambdaOffsetOverload` catches the non-lambda version). Same rule
+  now, different form: animated state is read in the draw lambda, not above it.
 - **The stale-GATT-cache trap, seen on real hardware.** The Fitbit app holds
   its own link to the watch, so our connect attaches to that ACL in ~1 ms and
   "service discovery" answers from the stack's cached db in ~6 ms — cached
