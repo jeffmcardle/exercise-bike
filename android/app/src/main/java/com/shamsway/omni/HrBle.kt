@@ -15,7 +15,10 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelUuid
+import android.util.Log
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,10 +56,15 @@ class HrBle(private val context: Context) {
 
     private var gatt: BluetoothGatt? = null
     private var device: BluetoothDevice? = null
+    private val handler = Handler(Looper.getMainLooper())
 
     /** Set by [disconnect] so a user-initiated drop is not "fixed" by the
      *  reconnect path below. */
     private var userDisconnected = false
+
+    /** Cache-refresh + rediscover attempts this connection; see
+     *  [onServicesDiscovered] for why the first discovery can lie. */
+    private var discoveryRetries = 0
 
     private val adapter: BluetoothAdapter?
         get() = (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
@@ -117,6 +125,7 @@ class HrBle(private val context: Context) {
 
     private fun open(dev: BluetoothDevice, autoConnect: Boolean) {
         userDisconnected = false
+        discoveryRetries = 0
         device = dev
         gatt?.close()
         _state.value = State.CONNECTING
@@ -136,6 +145,7 @@ class HrBle(private val context: Context) {
     private val gattCallback = object : BluetoothGattCallback() {
 
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
+            Log.d(TAG, "connection newState=$newState status=$status")
             when (newState) {
                 BluetoothProfile.STATE_CONNECTED -> g.discoverServices()
                 BluetoothProfile.STATE_DISCONNECTED -> {
@@ -159,11 +169,31 @@ class HrBle(private val context: Context) {
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
+            Log.d(TAG, "services (status=$status): " +
+                g.services.joinToString { it.uuid.toString().substring(4, 8) })
             val ch = g.getService(HR_SERVICE)?.getCharacteristic(HR_MEASUREMENT)
             if (ch == null) {
-                // Advertised 0x180D but exposes no measurement characteristic —
-                // nothing to subscribe to, so give up rather than sit connected
-                // and silent.
+                // Seen on hardware with a Fitbit Air: the Fitbit app already
+                // holds a link to the watch, so our connect attaches to that
+                // ACL in ~1 ms and "discovery" answers from the stack's cached
+                // GATT db in ~6 ms — a db cached before "Share heart rate" was
+                // ever enabled, which therefore has no 0x180D in it. The fix is
+                // the standard one every BLE library ships: the hidden
+                // BluetoothGatt#refresh() drops the cache, then discover again
+                // for real.
+                if (discoveryRetries++ < MAX_DISCOVERY_RETRIES && refreshCache(g)) {
+                    Log.d(TAG, "no HR service — cache refreshed, rediscovering " +
+                        "($discoveryRetries/$MAX_DISCOVERY_RETRIES)")
+                    // A beat for the stack to finish invalidating; an immediate
+                    // discoverServices can still answer from the old cache.
+                    handler.postDelayed({ if (gatt === g) g.discoverServices() }, 800)
+                    return
+                }
+                // Genuinely no measurement characteristic — nothing to
+                // subscribe to, so give up rather than sit connected and
+                // silent. (If the watch needs an on-watch confirmation first,
+                // the settings sheet's Connect button is the retry.)
+                Log.w(TAG, "no HR service after $discoveryRetries retries; giving up")
                 userDisconnected = true
                 g.disconnect()
                 g.close()
@@ -185,6 +215,17 @@ class HrBle(private val context: Context) {
             _state.value = State.CONNECTED
         }
 
+        override fun onDescriptorWrite(
+            g: BluetoothGatt,
+            d: BluetoothGattDescriptor,
+            status: Int,
+        ) {
+            // Nothing waits on this; logged because a non-zero status here is
+            // how an encryption/bonding requirement would announce itself
+            // (GATT_INSUFFICIENT_AUTHENTICATION = 5, _ENCRYPTION = 15).
+            Log.d(TAG, "CCCD write status=$status")
+        }
+
         override fun onCharacteristicChanged(
             g: BluetoothGatt,
             ch: BluetoothGattCharacteristic,
@@ -203,7 +244,20 @@ class HrBle(private val context: Context) {
         }
     }
 
+    /** Hidden API, but the workaround the whole BLE ecosystem runs on. False
+     *  if the platform ever actually blocks it, and the caller just bails the
+     *  way it always did. */
+    private fun refreshCache(g: BluetoothGatt): Boolean = try {
+        g.javaClass.getMethod("refresh").invoke(g) == true
+    } catch (e: Exception) {
+        Log.w(TAG, "gatt refresh unavailable: $e")
+        false
+    }
+
     companion object {
+        private const val TAG = "shamsway.hr"
+        private const val MAX_DISCOVERY_RETRIES = 2
+
         val HR_SERVICE: UUID = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
         val HR_MEASUREMENT: UUID = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
 

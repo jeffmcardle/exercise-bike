@@ -315,6 +315,7 @@ class MainActivity : ComponentActivity() {
                         hr = HrUi(
                             savedName = hrSavedName,
                             connected = hrState == HrBle.State.CONNECTED,
+                            bpm = hrBpm,
                             scanning = hrState == HrBle.State.SCANNING,
                             devices = hrDevices,
                             zones = hrZones,
@@ -341,6 +342,9 @@ class MainActivity : ComponentActivity() {
                                 hrSavedName = name
                                 hrBle.connect(dev)
                             }
+                        },
+                        onHrReconnect = {
+                            hrSavedAddress?.let { hrBle.reconnect(it) }
                         },
                         onHrForget = {
                             hrBle.disconnect()

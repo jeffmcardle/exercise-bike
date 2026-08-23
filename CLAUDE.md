@@ -659,14 +659,29 @@ is the console's; the phone holds both links simultaneously without issue.
 - The marker uses the **lambda `Modifier.offset` overload** so the 700 ms
   sweep animates at layout time instead of recomposing per frame — lint's
   `UseOfNonLambdaOffsetOverload` catches the non-lambda version.
+- **The stale-GATT-cache trap, seen on real hardware.** The Fitbit app holds
+  its own link to the watch, so our connect attaches to that ACL in ~1 ms and
+  "service discovery" answers from the stack's cached db in ~6 ms — cached
+  from before "Share heart rate" was ever enabled, i.e. Fitbit's proprietary
+  services (`fd00`, `ff00`) and **no `0x180D`**. The first build read that as
+  "not a heart-rate device" and gave up. `HrBle` now calls the hidden
+  `BluetoothGatt#refresh()` (reflection — the workaround every BLE library
+  ships) and rediscovers, at which point `180d` appears and the CCCD write
+  returns 0. Diagnose with `adb logcat | grep shamsway.hr` — it logs the
+  service list on every discovery pass.
 - Health Connect `HeartRateRecord` export is **not built yet**. The live
   stream now has real timestamped samples, so the "not fixable" verdict above
   no longer holds — it is the natural follow-up, and would also fix Heart
   Points falling back to the activity-type MET.
 
-Hardware state: builds and lints clean; **not yet verified against a real
-watch** — pairing, live BPM on the bar and chart, and the mid-ride dropout /
-reconnect path all need a human wearing the Fitbit.
+Hardware state: **pairing and live BPM are verified against the real Fitbit
+Air** (Pixel 9 Pro) — scan finds it, pairing sticks, auto-reconnect on launch
+works through the cache-refresh path, and the settings sheet showed a live
+"Connected · 80 bpm". Still unverified: the zone bar and BPM chart during an
+actual ride, and the mid-ride dropout / reconnect path. One watch caveat to
+keep an eye on: the saved address came from the `0x180D` advertisement, which
+may be a rotating RPA — if reconnect-by-address ever stops finding the watch
+after a day or two, that is why, and the fix is a short rescan fallback.
 
 ## No write/control path exists
 

@@ -40,6 +40,9 @@ data class HrUi(
     /** Name of the paired device, or null when nothing is paired yet. */
     val savedName: String?,
     val connected: Boolean,
+    /** Latest live reading, for proof-of-life right in the pairing UI —
+     *  otherwise the first place BPM is visible is mid-ride. */
+    val bpm: Int?,
     val scanning: Boolean,
     /** Broadcasters found by the pairing scan. Reuses [DiscoveredBike] — it is
      *  just (address, name, rssi) with a null label. */
@@ -69,6 +72,7 @@ fun SettingsSheet(
     onMaxResistanceChange: (Int) -> Unit,
     onHrScan: () -> Unit,
     onHrConnect: (String) -> Unit,
+    onHrReconnect: () -> Unit,
     onHrForget: () -> Unit,
     onHrZonesChange: (HrZoneConfig) -> Unit,
     onHealthSyncEnabledChange: (Boolean) -> Unit,
@@ -167,6 +171,7 @@ fun SettingsSheet(
                 hr = hr,
                 onScan = onHrScan,
                 onConnect = onHrConnect,
+                onReconnect = onHrReconnect,
                 onForget = onHrForget,
                 onZonesChange = onHrZonesChange,
             )
@@ -202,6 +207,7 @@ private fun HeartRateSection(
     hr: HrUi,
     onScan: () -> Unit,
     onConnect: (String) -> Unit,
+    onReconnect: () -> Unit,
     onForget: () -> Unit,
     onZonesChange: (HrZoneConfig) -> Unit,
 ) {
@@ -262,13 +268,21 @@ private fun HeartRateSection(
                 Column(Modifier.weight(1f)) {
                     Text(hr.savedName, style = MaterialTheme.typography.titleSmall)
                     Text(
-                        if (hr.connected) "Connected"
-                        else "Not connected — reconnects on its own when in range.",
+                        when {
+                            hr.connected && hr.bpm != null -> "Connected · ${hr.bpm} bpm"
+                            hr.connected -> "Connected · waiting for a reading"
+                            else -> "Not connected"
+                        },
                         style = MaterialTheme.typography.bodySmall,
-                        color = AppTheme.metrics.muted,
+                        color = if (hr.connected && hr.bpm != null) AppTheme.metrics.heartRate
+                        else AppTheme.metrics.muted,
                     )
                 }
                 Spacer(Modifier.width(s.md))
+                if (!hr.connected) {
+                    FilledTonalButton(onClick = onReconnect) { Text("Connect") }
+                    Spacer(Modifier.width(s.sm))
+                }
                 OutlinedButton(onClick = onForget) { Text("Forget") }
             }
         }
